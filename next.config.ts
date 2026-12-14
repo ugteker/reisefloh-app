@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BUILD_TIME: new Date().toISOString() },
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
   partialPrefetching: true,
+  async redirects() {
+    return [{ source: "/ueber", destination: "/?start", permanent: true }];
+  },
   async headers() {
     return [
       {

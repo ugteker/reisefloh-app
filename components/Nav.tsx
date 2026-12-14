@@ -27,7 +27,7 @@ export function Nav() {
   // first login: every page leads to the welcome page (and from there into the setup wizard) until setup is completed (legal pages stay reachable)
   const setup = path.startsWith("/einrichtung");
   const admin = path.startsWith("/admin");
-  const open = setup || admin || path === "/" || path === "/uebertragen" || path === "/impressum" || path === "/datenschutz" || path === "/hilfe" || path === "/ueber";
+  const open = setup || admin || path === "/" || path === "/uebertragen" || path === "/impressum" || path === "/datenschutz" || path === "/hilfe";
   useEffect(() => {
     if (profile !== undefined && !profile?.setupComplete && !open) router.replace("/");
   }, [profile, open, router]);

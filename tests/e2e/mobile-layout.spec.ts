@@ -19,7 +19,7 @@ test("setup and cycle controls fit a narrow phone", async ({ page }) => {
   await expect(privacy).toBeVisible();
   await fitsInside(privacy, page.locator("body"));
   await privacy.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("link", { name: "Los geht’s" }).click();
+  await page.getByRole("link", { name: "Los geht’s" }).first().click();
 
   await page.getByLabel("Vor- und Nachname").fill("Test Name");
   for (const name of ["Ihre Privatadresse", "Adresse Ihrer Dienststelle"]) {
@@ -71,6 +71,8 @@ test("setup and cycle controls fit a narrow phone", async ({ page }) => {
       const cycle = request.result.find((item) => item.active);
       cycle.name = "Ein besonders langer Durchgangsname für die mobile Auswahl";
       cycles.put(cycle);
+      // the cycle picker only renders with more than one cycle
+      cycles.put({ ...cycle, id: "mobile-cycle-2", name: "Älterer Durchgang", active: false, startDate: "2020-01-01" });
       transaction.objectStore("visits").put({
         id: "mobile-visit",
         cycleId: cycle.id,

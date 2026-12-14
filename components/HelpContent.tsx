@@ -128,9 +128,9 @@ export function HelpContent() {
       <div className="grid gap-3">
         <h1 className="flex items-center gap-2 text-2xl font-semibold"><CircleHelp className="size-6 shrink-0 text-primary" aria-hidden />Hilfe</h1>
         <p className="text-muted-foreground">Kurze Anleitungen und Antworten zur Bedienung von Reisefloh.</p>
-        <Link href="/ueber" className="flex w-fit items-center gap-2 rounded-full border bg-muted/30 px-3 py-2 text-sm font-medium hover:bg-muted">
+        <Link href="/?start" className="flex w-fit items-center gap-2 rounded-full border bg-muted/30 px-3 py-2 text-sm font-medium hover:bg-muted">
           <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
-          Neu hier? Was kann Reisefloh?
+          App-Vorstellung ansehen
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </Link>
       </div>
