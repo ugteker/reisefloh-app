@@ -34,40 +34,35 @@ describe("NextUp", () => {
 
   afterEach(() => cleanup());
 
-  it("reveals all future visits in batches and collapses back to three", async () => {
+  it("shows only the next visit and expands to all future visits via a handle", async () => {
     await db.visits.bulkAdd(Array.from({ length: 8 }, (_, i) => visit(i + 1)));
     const user = userEvent.setup();
     render(<NextUp cycleId="cycle" />);
 
-    const section = await screen.findByRole("region", { name: "Als Nächstes" });
-    const card = within(section);
-    expect(await card.findAllByRole("listitem")).toHaveLength(3);
-    expect(card.queryByRole("link", { name: /08\.01\./ })).not.toBeInTheDocument();
+    const card = within(await screen.findByRole("region", { name: "Als Nächstes" }));
+    expect(await card.findAllByRole("listitem")).toHaveLength(1);
+    const handle = card.getByRole("button", { name: "7 weitere Termine" });
+    expect(handle).toHaveAttribute("aria-expanded", "false");
 
-    await user.click(card.getByRole("button", { name: "Mehr (5)" }));
-    expect(card.getAllByRole("listitem")).toHaveLength(6);
-    expect(card.getByRole("button", { name: "Weniger" })).toBeVisible();
-    await user.click(card.getByRole("button", { name: "Mehr (2)" }));
+    await user.click(handle);
     expect(card.getAllByRole("listitem")).toHaveLength(8);
     expect(card.getByRole("link", { name: /08\.01\./ })).toHaveAttribute("href", "/besuche/visit-8");
-    expect(card.queryByRole("button", { name: /Mehr/ })).not.toBeInTheDocument();
 
     await user.click(card.getByRole("button", { name: "Weniger" }));
-    expect(card.getAllByRole("listitem")).toHaveLength(3);
-    expect(card.getByRole("button", { name: "Mehr (5)" })).toBeVisible();
+    expect(card.getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("shows a distant upcoming visit without an expansion button", async () => {
+  it("shows a single upcoming visit without a handle", async () => {
     await db.visits.add(visit(1));
     render(<NextUp cycleId="cycle" />);
 
     const section = await screen.findByRole("region", { name: "Als Nächstes" });
     expect(within(section).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(section).queryByRole("button", { name: /Mehr|Weniger/ })).not.toBeInTheDocument();
+    expect(within(section).queryByRole("button", { name: /weitere|Weniger/ })).not.toBeInTheDocument();
   });
 
   it("only requests travel times for visible visits", async () => {
-    await db.visits.bulkAdd(Array.from({ length: 8 }, (_, i) => ({
+    await db.visits.bulkAdd(Array.from({ length: 4 }, (_, i) => ({
       ...visit(i + 1),
       departure: { ...address, street: `Start ${i + 1}` },
       destination: { ...address, street: `Ziel ${i + 1}` },
@@ -76,11 +71,9 @@ describe("NextUp", () => {
     render(<NextUp cycleId="cycle" />);
 
     const requestedStarts = () => [...new Set(vi.mocked(resolveOneWayMin).mock.calls.map(([from]) => from.street))].sort();
-    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1", "Start 2", "Start 3"]));
-    await user.click(screen.getByRole("button", { name: "Mehr (5)" }));
-    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1", "Start 2", "Start 3", "Start 4", "Start 5", "Start 6"]));
-    await user.click(screen.getByRole("button", { name: "Mehr (2)" }));
-    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1", "Start 2", "Start 3", "Start 4", "Start 5", "Start 6", "Start 7", "Start 8"]));
+    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1"]));
+    await user.click(screen.getByRole("button", { name: "3 weitere Termine" }));
+    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1", "Start 2", "Start 3", "Start 4"]));
   });
 
   it("highlights today's visit and opens the complete overview", async () => {

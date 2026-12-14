@@ -11,12 +11,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { db } from "@/lib/db/db";
 import { addressKey } from "@/lib/distance/distance";
 import { resolveOneWayMin } from "@/lib/distance/cache";
-import { routeUrl, upcomingVisits, UPCOMING_COLLAPSED } from "@/lib/calc/upcoming";
+import { routeUrl, upcomingVisits } from "@/lib/calc/upcoming";
 
 /** Upcoming planned visits with a route link; renders nothing when none are due. */
 export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: () => void }) {
   const [now, setNow] = useState(() => new Date());
-  const [visibleCount, setVisibleCount] = useState(UPCOMING_COLLAPSED);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
@@ -27,13 +27,13 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     const next = upcomingVisits(visits, new Date(minute * 60_000));
     // outbound leg from the visit's own departure (previous school on multi-visit days)
     const legs = new Map<string, { km?: number; min?: number }>();
-    for (const v of next.slice(0, visibleCount)) {
+    for (const v of next.slice(0, expanded ? next.length : 1)) {
       const c = await db.routeCache.get(`${addressKey(v.departure)}>${addressKey(v.destination)}`);
       legs.set(v.id, { km: c?.oneWayKm ?? (v.distanceKm ? v.distanceKm / 2 : undefined), min: v.gross?.driveMin ?? c?.oneWayMin });
     }
     return { next, legs, names: new Map(students.map((s) => [s.id, s.name])) };
-  }, [cycleId, minute, visibleCount]);
-  const missing = data?.next.slice(0, visibleCount).filter((v) => data.legs.get(v.id)?.min === undefined && v.departure.street && v.destination.street) ?? [];
+  }, [cycleId, minute, expanded]);
+  const missing = data?.next.slice(0, expanded ? data.next.length : 1).filter((v) => data.legs.get(v.id)?.min === undefined && v.departure.street && v.destination.street) ?? [];
   const missingKey = missing.map((v) => v.id).join(",");
   useEffect(() => {
     // fills the cache once; the live query then re-renders with the minutes
@@ -41,8 +41,8 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missingKey]);
   if (!data?.next.length) return null;
-  const shown = data.next.slice(0, visibleCount);
-  const hidden = Math.max(0, data.next.length - visibleCount);
+  const shown = data.next.slice(0, expanded ? data.next.length : 1);
+  const hidden = data.next.length - 1;
   return (
     <section aria-label="Als Nächstes">
       <Card size="sm" className="shadow-md">
@@ -51,7 +51,7 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
             <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4 text-muted-foreground" aria-hidden />Als Nächstes</h2>
             {onShowAll && <Button variant="ghost" size="sm" onClick={onShowAll}>Alle Termine<ArrowRight className="size-4" aria-hidden /></Button>}
           </div>
-          <ul className="grid divide-y">
+          <ul className="grid max-h-80 divide-y overflow-y-auto">
             {shown.map((v) => {
               const d = parseISO(v.date);
               const isToday = v.date === format(now, "yyyy-MM-dd");
@@ -78,19 +78,16 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
               );
             })}
           </ul>
-          {(hidden > 0 || visibleCount > UPCOMING_COLLAPSED) && (
-            <div className="flex flex-wrap justify-center">
-              {hidden > 0 && (
-                <Button variant="ghost" size="sm" onClick={() => setVisibleCount((count) => count + UPCOMING_COLLAPSED)}>
-                  <ChevronDown className="size-4" aria-hidden />Mehr ({hidden})
-                </Button>
-              )}
-              {visibleCount > UPCOMING_COLLAPSED && (
-                <Button variant="ghost" size="sm" onClick={() => setVisibleCount(UPCOMING_COLLAPSED)}>
-                  <ChevronUp className="size-4" aria-hidden />Weniger
-                </Button>
-              )}
-            </div>
+          {hidden > 0 && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((e) => !e)}
+              className="flex items-center justify-center gap-1 rounded-md py-0.5 text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+            >
+              {expanded ? <ChevronUp className="size-3.5" aria-hidden /> : <ChevronDown className="size-3.5" aria-hidden />}
+              {expanded ? "Weniger" : `${hidden} weitere ${hidden === 1 ? "Termin" : "Termine"}`}
+            </button>
           )}
         </CardContent>
       </Card>
