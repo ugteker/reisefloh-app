@@ -34,14 +34,14 @@ describe("NextUp", () => {
 
   afterEach(() => cleanup());
 
-  it("shows only the next visit and expands to all future visits via a handle", async () => {
+  it("shows three visits by default and expands to all future visits via a handle", async () => {
     await db.visits.bulkAdd(Array.from({ length: 8 }, (_, i) => visit(i + 1)));
     const user = userEvent.setup();
     render(<NextUp cycleId="cycle" />);
 
     const card = within(await screen.findByRole("region", { name: "Als Nächstes" }));
-    expect(await card.findAllByRole("listitem")).toHaveLength(1);
-    const handle = card.getByRole("button", { name: "7 weitere Termine" });
+    expect(await card.findAllByRole("listitem")).toHaveLength(3);
+    const handle = card.getByRole("button", { name: "5 weitere Termine" });
     expect(handle).toHaveAttribute("aria-expanded", "false");
 
     await user.click(handle);
@@ -49,7 +49,7 @@ describe("NextUp", () => {
     expect(card.getByRole("link", { name: /08\.01\./ })).toHaveAttribute("href", "/besuche/visit-8");
 
     await user.click(card.getByRole("button", { name: "Weniger" }));
-    expect(card.getAllByRole("listitem")).toHaveLength(1);
+    expect(card.getAllByRole("listitem")).toHaveLength(3);
   });
 
   it("shows a single upcoming visit without a handle", async () => {
@@ -62,7 +62,7 @@ describe("NextUp", () => {
   });
 
   it("only requests travel times for visible visits", async () => {
-    await db.visits.bulkAdd(Array.from({ length: 4 }, (_, i) => ({
+    await db.visits.bulkAdd(Array.from({ length: 5 }, (_, i) => ({
       ...visit(i + 1),
       departure: { ...address, street: `Start ${i + 1}` },
       destination: { ...address, street: `Ziel ${i + 1}` },
@@ -71,9 +71,9 @@ describe("NextUp", () => {
     render(<NextUp cycleId="cycle" />);
 
     const requestedStarts = () => [...new Set(vi.mocked(resolveOneWayMin).mock.calls.map(([from]) => from.street))].sort();
-    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1"]));
-    await user.click(screen.getByRole("button", { name: "3 weitere Termine" }));
-    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1", "Start 2", "Start 3", "Start 4"]));
+    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1", "Start 2", "Start 3"]));
+    await user.click(screen.getByRole("button", { name: "2 weitere Termine" }));
+    await waitFor(() => expect(requestedStarts()).toEqual(["Start 1", "Start 2", "Start 3", "Start 4", "Start 5"]));
   });
 
   it("highlights today's visit and opens the complete overview", async () => {
