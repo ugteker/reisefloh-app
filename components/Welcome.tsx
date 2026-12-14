@@ -1,17 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FileJson, History, Lock, Smartphone } from "lucide-react";
 import { importAll } from "@/lib/backup/backup";
 import { getProfile } from "@/lib/db/profile";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Logo } from "@/components/Logo";
+import { StartLink } from "@/components/StartLink";
 import { ReceiveDialog } from "@/components/SyncDialogs";
-import { cn } from "@/lib/utils";
 
 export function Welcome() {
   const router = useRouter();
@@ -43,7 +42,7 @@ export function Welcome() {
         <span className="justify-self-center rounded-sm bg-gradient-to-b from-transparent from-60% to-yellow-300 to-60% px-2 text-foreground animate-in fade-in slide-in-from-bottom-3 duration-500 [animation-delay:150ms] fill-mode-backwards motion-reduce:animate-none dark:to-yellow-400/80">rechnet ab</span>
         <span className="mt-2 text-lg font-semibold tracking-[0.14em] text-primary uppercase animate-in fade-in duration-500 [animation-delay:350ms] fill-mode-backwards motion-reduce:animate-none sm:text-2xl">für Fachleiter</span>
       </h1>
-      <Link href="/einrichtung" className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto sm:px-10")}>Los geht’s</Link>
+      <StartLink />
       <input ref={file} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
       <button type="button" className="-mt-1 flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2 text-muted-foreground hover:text-foreground" onClick={() => setRestoreOpen(true)}><History className="size-4" aria-hidden />Bereits Daten? Wiederherstellen</button>
       <Dialog open={restoreOpen} onOpenChange={setRestoreOpen}>

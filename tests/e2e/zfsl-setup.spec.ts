@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("shows all ZfsL locations by district and only allows Dortmund", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
-  await page.getByRole("link", { name: "Los geht’s" }).click();
+  await page.getByRole("link", { name: "Los geht’s" }).first().click();
 
   const selector = page.getByRole("combobox", { name: "Ihr ZfsL" });
   await expect(selector.locator('[data-slot="select-value"]')).toHaveText("Dortmund");

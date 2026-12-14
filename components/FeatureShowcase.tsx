@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { Car, Check, FileText, Navigation, Printer } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { StartLink } from "@/components/StartLink";
 import { cn } from "@/lib/utils";
 
 function Phone({ label, children }: { label: string; children: React.ReactNode }) {
@@ -72,7 +71,7 @@ export function FeatureShowcase() {
         </Phone>
       </Feature>
       <div className="grid justify-items-center gap-2">
-        <Link href="/einrichtung" className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto sm:px-10")}>Los geht’s</Link>
+        <StartLink />
         <p className="text-sm text-muted-foreground">Kostenlos, ohne Anmeldung, Ihre Daten bleiben auf dem Gerät.</p>
       </div>
     </section>
