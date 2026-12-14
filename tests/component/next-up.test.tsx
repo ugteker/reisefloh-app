@@ -90,4 +90,31 @@ describe("NextUp", () => {
       vi.useRealTimers();
     }
   });
+
+  it("announces when to leave for today's visit, including preparation, with the weather", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 9, 5, 0));
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ hours: [{ hour: 8, temp: 11.6, rain: 70, code: 61 }] }) });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const place = { ...address, street: "Weg 1", lat: 51.5, lon: 7.4 };
+      await db.visits.add({ ...visit(1), date: format(new Date(), "yyyy-MM-dd"), destination: place, gross: { netStart: "08:00", netEnd: "09:00", driveMin: 25, prepMin: 30, postMin: 0 }, startTime: "07:05" });
+      render(<NextUp cycleId="cycle" />);
+      const box = within(await screen.findByTestId("departure"));
+      expect(box.getByText("Heute losfahren um 07:05")).toBeVisible();
+      expect(box.getByText(/25 min Fahrt \+ 30 min Vorbereitung/)).toBeVisible();
+      expect(await box.findByText(/Regen, 12 °C · 70 % Regen/)).toBeVisible();
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/weather?lat=51.5&lon=7.4&date="));
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows no departure box for visits further away", async () => {
+    await db.visits.add(visit(1));
+    render(<NextUp cycleId="cycle" />);
+    await screen.findByRole("region", { name: "Als Nächstes" });
+    expect(screen.queryByTestId("departure")).not.toBeInTheDocument();
+  });
 });
