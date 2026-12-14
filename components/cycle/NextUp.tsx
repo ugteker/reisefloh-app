@@ -3,15 +3,20 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { format, parseISO } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
-import { ArrowRight, CalendarClock, ChevronDown, ChevronUp, Navigation } from "lucide-react";
+import { ArrowRight, CalendarClock, ChevronDown, ChevronUp, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Navigation, Sun, Car } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { db } from "@/lib/db/db";
 import { addressKey } from "@/lib/distance/distance";
 import { resolveOneWayMin } from "@/lib/distance/cache";
 import { routeUrl, upcomingVisits, UPCOMING_COLLAPSED } from "@/lib/calc/upcoming";
+import { departureFor } from "@/lib/calc/departure";
+import { storedBuffers } from "@/lib/calendar/travel";
+import { describeWeather, forecastAt, type Weather } from "@/lib/weather";
+
+const WEATHER_ICONS = { sun: Sun, partly: CloudSun, cloud: Cloud, fog: CloudFog, rain: CloudRain, snow: CloudSnow, storm: CloudLightning };
 
 /** Upcoming planned visits with a route link; renders nothing when none are due. */
 export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: () => void }) {
@@ -40,7 +45,26 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     for (const v of missing) void resolveOneWayMin(v.departure, v.destination);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missingKey]);
+  const first = data?.next[0];
+  const today = format(now, "yyyy-MM-dd");
+  const tomorrow = format(addDays(now, 1), "yyyy-MM-dd");
+  const departure = first && (first.date === today || first.date === tomorrow)
+    ? departureFor(first, data.legs.get(first.id)?.min, storedBuffers().prep)
+    : undefined;
+  const lat = first?.destination.lat;
+  const lon = first?.destination.lon;
+  const [weather, setWeather] = useState<{ key: string; value: Weather } | null>(null);
+  const weatherKey = departure && lat !== undefined && lon !== undefined && first ? `${first.id}|${first.date}|${departure.teachStart}` : "";
+  useEffect(() => {
+    if (!weatherKey || !first || lat === undefined || lon === undefined || !departure) return;
+    let live = true;
+    void forecastAt(lat, lon, first.date, departure.teachStart).then((w) => { if (live && w) setWeather({ key: weatherKey, value: w }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weatherKey]);
   if (!data?.next.length) return null;
+  const shownWeather = weather?.key === weatherKey ? weather.value : undefined;
+  const WeatherIcon = shownWeather ? WEATHER_ICONS[describeWeather(shownWeather.code).kind] : undefined;
   const shown = data.next.slice(0, expanded ? data.next.length : UPCOMING_COLLAPSED);
   const hidden = Math.max(0, data.next.length - UPCOMING_COLLAPSED);
   return (
@@ -51,6 +75,24 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
             <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4 text-muted-foreground" aria-hidden />Als Nächstes</h2>
             {onShowAll && <Button variant="ghost" size="sm" onClick={onShowAll}>Alle Termine<ArrowRight className="size-4" aria-hidden /></Button>}
           </div>
+          {first && departure && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-primary/10 px-3 py-2 text-sm" data-testid="departure">
+              <div className="grid">
+                <span className="flex items-center gap-2 font-semibold"><Car className="size-4" aria-hidden />
+                  {first.date === today && departure.leaveAt <= format(now, "HH:mm") ? "Jetzt losfahren" : `${first.date === today ? "Heute" : "Morgen"} losfahren um ${departure.leaveAt}`}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Unterricht {departure.teachStart} · {departure.driveMin} min Fahrt{departure.prepMin ? ` + ${departure.prepMin} min Vorbereitung` : ""}
+                </span>
+              </div>
+              {shownWeather && WeatherIcon && (
+                <span className="flex items-center gap-1.5 text-xs" title="Wetter am Zielort zu Unterrichtsbeginn">
+                  <WeatherIcon className="size-4" aria-hidden />
+                  {describeWeather(shownWeather.code).label}, {Math.round(shownWeather.temp)} °C{shownWeather.rain >= 30 ? ` · ${Math.round(shownWeather.rain)} % Regen` : ""}
+                </span>
+              )}
+            </div>
+          )}
           <ul className="grid max-h-80 divide-y overflow-y-auto">
             {shown.map((v) => {
               const d = parseISO(v.date);
