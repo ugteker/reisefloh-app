@@ -83,7 +83,7 @@ export default function ZyklusPage() {
           </div>
         )}
       </div>
-      {cycle && <DeadlineBanner cycleId={cycle.id} link />}
+      {cycle && <DeadlineBanner cycleId={cycle.id} link dismissible />}
       {cycle && <NextUp cycleId={cycle.id} onShowAll={() => {
         setView("visits");
         viewsRef.current?.scrollIntoView({ block: "start" });
