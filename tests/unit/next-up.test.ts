@@ -31,9 +31,10 @@ describe("upcomingVisits", () => {
     const list = [v("2026-12-15", "09:00"), v("2026-12-16"), v("2026-12-07"), v("2026-12-09", "10:00"), v("2026-12-09", "08:00"), v("2026-12-11", "08:00", { settledAt: "2026-12-01" }), v("2026-12-08")];
     expect(upcomingVisits(list, today).map((x) => `${x.date} ${x.startTime}`)).toEqual(["2026-12-08 08:00", "2026-12-09 08:00", "2026-12-09 10:00", "2026-12-15 09:00", "2026-12-16 08:00"]);
   });
-  it("drops today's visits that are already over", () => {
-    const list = [v("2026-12-08", "08:00", { endTime: "09:00" }), v("2026-12-08", "08:00", { endTime: "12:00" }), v("2026-12-08", "09:00"), v("2026-12-08", "11:00")];
-    expect(upcomingVisits(list, new Date(2026, 11, 8, 10, 0)).map((x) => x.startTime)).toEqual(["08:00", "11:00"]);
+  it("keeps today's visits until 18:00, even if already over", () => {
+    const list = [v("2026-12-08", "08:00", { endTime: "09:00" }), v("2026-12-08", "11:00")];
+    expect(upcomingVisits(list, new Date(2026, 11, 8, 17, 59)).map((x) => x.startTime)).toEqual(["08:00", "11:00"]);
+    expect(upcomingVisits(list, new Date(2026, 11, 8, 18, 0))).toEqual([]);
   });
   it("builds a route link, preferring coordinates", () => {
     expect(routeUrl({ street: "A 1", postcode: "44135", city: "Dortmund", lat: 51.5, lon: 7.4 })).toContain("destination=51.5%2C7.4");
