@@ -19,7 +19,7 @@ test("setup and cycle controls fit a narrow phone", async ({ page }) => {
   await expect(privacy).toBeVisible();
   await fitsInside(privacy, page.locator("body"));
   await privacy.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("link", { name: "Los geht’s" }).click();
+  await page.getByRole("link", { name: "Los geht’s" }).first().click();
 
   await page.getByLabel("Vor- und Nachname").fill("Test Name");
   for (const name of ["Ihre Privatadresse", "Adresse Ihrer Dienststelle"]) {

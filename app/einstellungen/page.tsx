@@ -60,8 +60,8 @@ export default function EinstellungenPage() {
         </TabsContent>
         <TabsContent value="app" className="pt-4 max-w-xl grid gap-4">
           <InstallApp />
-          <Link href="/ueber" className="flex w-fit items-center gap-2 text-sm font-medium text-primary underline underline-offset-2">
-            <Sparkles className="size-4" aria-hidden />Was kann Reisefloh?
+          <Link href="/?start" className="flex w-fit items-center gap-2 text-sm font-medium text-primary underline underline-offset-2">
+            <Sparkles className="size-4" aria-hidden />App-Vorstellung ansehen
           </Link>
         </TabsContent>
       </Tabs>

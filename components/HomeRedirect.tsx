@@ -8,6 +8,8 @@ import { db } from "@/lib/db/db";
 export function HomeRedirect() {
   const router = useRouter();
   useEffect(() => {
+    // /?start shows the landing page to returning users too (linked from Hilfe and Einstellungen)
+    if (new URLSearchParams(window.location.search).has("start")) return;
     db.profile.get("profile").then((p) => {
       if (p?.setupComplete) router.replace("/zyklus");
     });
