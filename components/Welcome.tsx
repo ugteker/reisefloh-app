@@ -36,8 +36,8 @@ export function Welcome() {
   }
 
   return (
-    <div data-welcome className="grid justify-items-center gap-6 rounded-2xl bg-gradient-to-b from-primary/10 to-transparent px-4 py-8 text-center sm:py-10">
-      <Logo plain className="h-12 w-auto text-primary" />
+    <div data-welcome className="grid justify-items-center gap-4 bg-gradient-to-b from-primary/10 via-primary/5 to-transparent px-4 pt-6 pb-4 text-center sm:pt-10">
+      <Logo plain className="h-10 w-auto text-primary" />
       <h1 className="grid max-w-full gap-3 text-[clamp(2rem,10vw,3rem)] font-extrabold leading-none tracking-tight sm:text-7xl">
         <span className="animate-in fade-in slide-in-from-bottom-3 duration-500 motion-reduce:animate-none">Reisefloh</span>
         <span className="justify-self-center rounded-sm bg-gradient-to-b from-transparent from-60% to-yellow-300 to-60% px-2 text-foreground animate-in fade-in slide-in-from-bottom-3 duration-500 [animation-delay:150ms] fill-mode-backwards motion-reduce:animate-none dark:to-yellow-400/80">rechnet ab</span>
@@ -45,7 +45,7 @@ export function Welcome() {
       </h1>
       <Link href="/einrichtung" className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto sm:px-10")}>Los geht’s</Link>
       <input ref={file} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
-      <button type="button" className="-mt-3 flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2 text-muted-foreground hover:text-foreground" onClick={() => setRestoreOpen(true)}><History className="size-4" aria-hidden />Bereits Daten? Wiederherstellen</button>
+      <button type="button" className="-mt-1 flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2 text-muted-foreground hover:text-foreground" onClick={() => setRestoreOpen(true)}><History className="size-4" aria-hidden />Bereits Daten? Wiederherstellen</button>
       <Dialog open={restoreOpen} onOpenChange={setRestoreOpen}>
         <DialogContent>
           <DialogHeader>
