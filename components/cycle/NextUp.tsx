@@ -11,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { db } from "@/lib/db/db";
 import { addressKey } from "@/lib/distance/distance";
 import { resolveOneWayMin } from "@/lib/distance/cache";
-import { routeUrl, upcomingVisits } from "@/lib/calc/upcoming";
+import { routeUrl, upcomingVisits, UPCOMING_COLLAPSED } from "@/lib/calc/upcoming";
 
 /** Upcoming planned visits with a route link; renders nothing when none are due. */
 export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: () => void }) {
@@ -27,13 +27,13 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     const next = upcomingVisits(visits, new Date(minute * 60_000));
     // outbound leg from the visit's own departure (previous school on multi-visit days)
     const legs = new Map<string, { km?: number; min?: number }>();
-    for (const v of next.slice(0, expanded ? next.length : 1)) {
+    for (const v of next.slice(0, expanded ? next.length : UPCOMING_COLLAPSED)) {
       const c = await db.routeCache.get(`${addressKey(v.departure)}>${addressKey(v.destination)}`);
       legs.set(v.id, { km: c?.oneWayKm ?? (v.distanceKm ? v.distanceKm / 2 : undefined), min: v.gross?.driveMin ?? c?.oneWayMin });
     }
     return { next, legs, names: new Map(students.map((s) => [s.id, s.name])) };
   }, [cycleId, minute, expanded]);
-  const missing = data?.next.slice(0, expanded ? data.next.length : 1).filter((v) => data.legs.get(v.id)?.min === undefined && v.departure.street && v.destination.street) ?? [];
+  const missing = data?.next.slice(0, expanded ? data.next.length : UPCOMING_COLLAPSED).filter((v) => data.legs.get(v.id)?.min === undefined && v.departure.street && v.destination.street) ?? [];
   const missingKey = missing.map((v) => v.id).join(",");
   useEffect(() => {
     // fills the cache once; the live query then re-renders with the minutes
@@ -41,8 +41,8 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missingKey]);
   if (!data?.next.length) return null;
-  const shown = data.next.slice(0, expanded ? data.next.length : 1);
-  const hidden = data.next.length - 1;
+  const shown = data.next.slice(0, expanded ? data.next.length : UPCOMING_COLLAPSED);
+  const hidden = Math.max(0, data.next.length - UPCOMING_COLLAPSED);
   return (
     <section aria-label="Als Nächstes">
       <Card size="sm" className="shadow-md">
