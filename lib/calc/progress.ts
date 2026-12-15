@@ -15,6 +15,8 @@ export interface VisitProgress {
   current: Phase;
   /** Minutes left in the current phase. */
   minutesLeft: number;
+  /** Minutes until the drive home is finished. */
+  totalLeft: number;
 }
 
 const toMin = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
@@ -59,5 +61,5 @@ export function visitProgress(
       minutesLeft = Math.ceil(bounds[i + 1] - at);
     }
   });
-  return { segments, current, minutesLeft };
+  return { segments, current, minutesLeft, totalLeft: Math.ceil(b5 - at) };
 }
