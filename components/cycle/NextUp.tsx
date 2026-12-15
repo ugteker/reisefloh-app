@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { addDays, format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
-import { ArrowRight, CalendarClock, ChevronDown, ChevronUp, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Navigation, Sun, Car } from "lucide-react";
+import { ArrowRight, Backpack, CalendarClock, ChevronDown, ChevronUp, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Navigation, Sun, Car, House, NotebookPen, School } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { db } from "@/lib/db/db";
@@ -13,10 +13,43 @@ import { addressKey } from "@/lib/distance/distance";
 import { resolveOneWayMin } from "@/lib/distance/cache";
 import { routeUrl, upcomingVisits, UPCOMING_COLLAPSED } from "@/lib/calc/upcoming";
 import { departureFor, returnFor } from "@/lib/calc/departure";
+import { visitProgress, type Phase } from "@/lib/calc/progress";
 import { storedBuffers } from "@/lib/calendar/travel";
 import { describeWeather, forecastAt, type Weather } from "@/lib/weather";
 
 const WEATHER_ICONS = { sun: Sun, partly: CloudSun, cloud: Cloud, fog: CloudFog, rain: CloudRain, snow: CloudSnow, storm: CloudLightning };
+
+const PHASES: Record<Phase, { label: string; Icon: typeof Car }> = {
+  drive: { label: "Anfahrt", Icon: Car },
+  prep: { label: "Vorbereitung", Icon: Backpack },
+  visit: { label: "Termin", Icon: School },
+  post: { label: "Nachbereitung", Icon: NotebookPen },
+  back: { label: "Rückfahrt", Icon: House },
+};
+
+/** Subtle timeline of the visit day: one thin segment and icon per phase, the current phase highlighted and labelled. */
+function DayProgress({ progress }: { progress: NonNullable<ReturnType<typeof visitProgress>> }) {
+  const { label } = PHASES[progress.current];
+  return (
+    <div className="grid gap-0.5 pb-1" data-testid="day-progress">
+      <div className="flex gap-0.5" role="progressbar" aria-label={`${label}, noch ${progress.minutesLeft} min`}>
+        {progress.segments.map((s) => {
+          const { label: name, Icon } = PHASES[s.phase];
+          const active = s.phase === progress.current;
+          return (
+            <div key={s.phase} style={{ flexGrow: s.minutes }} className="grid min-w-4 basis-0 justify-items-center gap-0.5" title={name}>
+              <Icon className={`size-3 ${active ? "text-primary" : "text-muted-foreground/40"}`} aria-hidden />
+              <div className="h-1 w-full overflow-hidden rounded-full bg-primary/15">
+                <div className="h-full rounded-full bg-primary/60" style={{ width: `${s.done * 100}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <span className="text-[11px] text-muted-foreground">{label} · noch {progress.minutesLeft} min</span>
+    </div>
+  );
+}
 
 /** Upcoming planned visits with a route link; renders nothing when none are due. */
 export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: () => void }) {
@@ -56,6 +89,7 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     : undefined;
   const lastOfDay = first && data ? data.next.filter((v) => v.date === first.date).at(-1) : undefined;
   const homeAt = departure && lastOfDay ? returnFor(lastOfDay, data?.legs.get(lastOfDay.id)?.min, storedBuffers().post) : undefined;
+  const firstProgress = first && data ? visitProgress(first, data.legs.get(first.id)?.min, storedBuffers(), now) : undefined;
   const lat = first?.destination.lat;
   const lon = first?.destination.lon;
   const [weather, setWeather] = useState<{ key: string; value: Weather } | null>(null);
@@ -84,7 +118,7 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-primary/10 px-3 py-2 text-sm" data-testid="departure">
               <div className="grid">
                 <span className="flex items-center gap-2 font-semibold"><Car className="size-4" aria-hidden />
-                  {first.date === today && departure.leaveAt <= format(now, "HH:mm") ? "Jetzt losfahren" : `${first.date === today ? "Heute" : "Morgen"} losfahren um ${departure.leaveAt}`}
+                  {firstProgress ? PHASES[firstProgress.current].label : first.date === today && departure.leaveAt <= format(now, "HH:mm") ? "Jetzt losfahren" : `${first.date === today ? "Heute" : "Morgen"} losfahren um ${departure.leaveAt}`}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   Unterricht {departure.teachStart} · {departure.driveMin} min Fahrt{departure.prepMin ? ` + ${departure.prepMin} min Vorbereitung` : ""}
@@ -107,8 +141,10 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
               const leg = data.legs.get(v.id);
               const km = leg?.km !== undefined ? Math.round(leg.km * 10) / 10 : undefined;
               const dur = leg?.min !== undefined ? ` (${Math.round(leg.min)} min)` : "";
+              const progress = visitProgress(v, leg?.min, storedBuffers(), now);
               return (
-                <li key={v.id} className="flex items-center gap-3 py-2">
+                <li key={v.id} className="grid gap-1 py-2">
+                  <div className="flex items-center gap-3">
                   <Link href={`/besuche/${v.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md hover:bg-muted/50">
                     <span className={`grid min-w-12 justify-items-center rounded-md py-1 leading-tight font-semibold ${isToday ? "bg-primary/20" : "bg-primary/10"}`}>
                       {isToday ? "Heute" : format(d, "EEE", { locale: de })}
@@ -122,6 +158,8 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
                   <Button variant="outline" size="sm" nativeButton={false} render={<a href={routeUrl(v.destination)} target="_blank" rel="noopener noreferrer" />}>
                     <Navigation className="size-4" aria-hidden />Route
                   </Button>
+                  </div>
+                  {progress && <DayProgress progress={progress} />}
                 </li>
               );
             })}
