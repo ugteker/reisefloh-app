@@ -91,6 +91,24 @@ describe("NextUp", () => {
     }
   });
 
+  it("shows the duration of every phase when the progress bar is opened", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 9, 10, 30));
+    try {
+      await db.visits.add({ ...visit(1), date: format(new Date(), "yyyy-MM-dd"), startTime: "09:20", endTime: "12:10", gross: { netStart: "10:00", netEnd: "11:00", driveMin: 25, prepMin: 15, postMin: 45 } });
+      render(<NextUp cycleId="cycle" />);
+      const bar = within(await screen.findByTestId("day-progress")).getByRole("button", { name: /Unterricht, noch 30 min/ });
+      expect(screen.queryByTestId("day-progress-phases")).toBeNull();
+      await userEvent.click(bar);
+      const phases = within(screen.getByTestId("day-progress-phases"));
+      expect(phases.getAllByRole("listitem")).toHaveLength(5);
+      expect(phases.getByText("Unterricht").closest("li")).toHaveTextContent("1 h");
+      expect(bar).toHaveAttribute("aria-expanded", "true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("announces when to leave for today's visit, including preparation, with the weather", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 9, 5, 0));
