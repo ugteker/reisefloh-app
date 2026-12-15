@@ -32,10 +32,17 @@ const duration = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h${min %
 
 /** Subtle timeline of a visit: one thin segment and icon per phase, the current phase highlighted and labelled. */
 function DayProgress({ progress }: { progress: NonNullable<ReturnType<typeof visitProgress>> }) {
+  const [open, setOpen] = useState(false);
   const { label } = PHASES[progress.current];
   return (
     <div className="grid gap-0.5 pb-1" data-testid="day-progress">
-      <div className="flex gap-0.5" role="progressbar" aria-label={`${label}, noch ${duration(progress.minutesLeft)}; zu Hause ${progress.homeAt}, noch ${duration(progress.totalLeft)}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`${label}, noch ${duration(progress.minutesLeft)}; zu Hause ${progress.homeAt}, noch ${duration(progress.totalLeft)}. Phasen ${open ? "ausblenden" : "anzeigen"}`}
+        onClick={() => setOpen((o) => !o)}
+        className="flex gap-0.5 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
         {progress.segments.map((s) => {
           const { label: name, Icon } = PHASES[s.phase];
           const active = s.phase === progress.current;
@@ -48,11 +55,26 @@ function DayProgress({ progress }: { progress: NonNullable<ReturnType<typeof vis
             </div>
           );
         })}
-      </div>
+      </button>
       <div className="grid text-[11px] text-muted-foreground">
         <span className="font-medium text-foreground/80">{label} · noch {duration(progress.minutesLeft)}</span>
         <span className="flex items-center gap-1"><House className="size-3" aria-hidden />Gesamt noch {duration(progress.totalLeft)} · zu Hause {progress.homeAt}</span>
       </div>
+      {open && (
+        <ul className="mt-1 grid gap-0.5 rounded-md bg-muted/40 px-2 py-1.5 text-[11px]" data-testid="day-progress-phases">
+          {progress.segments.map((s) => {
+            const { label: name, Icon } = PHASES[s.phase];
+            const active = s.phase === progress.current;
+            return (
+              <li key={s.phase} className={`flex items-center gap-1.5 ${active ? "font-medium text-foreground" : s.done >= 1 ? "text-muted-foreground/60 line-through" : "text-muted-foreground"}`}>
+                <Icon className="size-3" aria-hidden />
+                <span className="flex-1">{name}</span>
+                <span>{duration(s.minutes)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
