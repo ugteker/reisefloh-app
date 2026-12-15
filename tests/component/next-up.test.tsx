@@ -91,6 +91,19 @@ describe("NextUp", () => {
     }
   });
 
+  it("hides the departure hint once today's visit is over", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 9, 17, 6));
+    try {
+      await db.visits.add({ ...visit(1), date: format(new Date(), "yyyy-MM-dd"), startTime: "11:45", endTime: "13:30", gross: { netStart: "11:45", netEnd: "12:45", driveMin: 25, prepMin: 30, postMin: 30 } });
+      render(<NextUp cycleId="cycle" />);
+      expect(await screen.findByTestId("day-over")).toBeInTheDocument();
+      expect(screen.queryByTestId("departure")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the duration of every phase when the progress bar is opened", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 9, 10, 30));

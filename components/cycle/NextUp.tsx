@@ -116,6 +116,8 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     : undefined;
   const lastOfDay = first && data ? data.next.filter((v) => v.date === first.date).at(-1) : undefined;
   const homeAt = departure && lastOfDay ? returnFor(lastOfDay, data?.legs.get(lastOfDay.id)?.min, storedBuffers().post) : undefined;
+  // today's visits are done once the way home is over; the departure hint would be stale
+  const dayOver = first?.date === today && !!homeAt && homeAt <= format(now, "HH:mm");
   const progressOf = (v: NonNullable<typeof first>) => {
     if (!data) return undefined;
     const sameDay = data.next.filter((x) => x.date === v.date);
@@ -154,7 +156,10 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
             <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4 text-muted-foreground" aria-hidden />Als Nächstes</h2>
             {onShowAll && <Button variant="ghost" size="sm" onClick={onShowAll}>Alle Termine<ArrowRight className="size-4" aria-hidden /></Button>}
           </div>
-          {first && departure && !firstProgress && (
+          {dayOver && (
+            <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" data-testid="day-over">Heute erledigt · zurück zu Hause seit {homeAt}</p>
+          )}
+          {first && departure && !firstProgress && !dayOver && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-primary/10 px-3 py-2 text-sm" data-testid="departure">
               <div className="grid">
                 <span className="flex items-center gap-2 font-semibold"><Car className="size-4" aria-hidden />
