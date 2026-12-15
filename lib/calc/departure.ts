@@ -24,3 +24,14 @@ export function departureFor(
   const leave = Math.max(0, Math.floor((toMin(v.startTime) - driveMin - defaultPrepMin) / STEP) * STEP);
   return { leaveAt: toTime(leave), teachStart: v.startTime, driveMin: Math.round(driveMin), prepMin: defaultPrepMin };
 }
+
+/** Approximate arrival back home after a visit: teaching end plus debrief and the drive back (assumed as long as the way there), rounded up to 5 minutes. Visits with gross times already carry the return as end time. */
+export function returnFor(
+  v: Pick<Visit, "endTime" | "gross">,
+  driveMin: number | undefined,
+  defaultPostMin: number,
+): string | undefined {
+  if (v.gross) return v.endTime || undefined;
+  if (driveMin === undefined || !v.endTime) return undefined;
+  return toTime(Math.min(23 * 60 + 59, Math.ceil((toMin(v.endTime) + defaultPostMin + driveMin) / STEP) * STEP));
+}
