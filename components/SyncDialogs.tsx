@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { ScanLine, Smartphone } from "lucide-react";
+import { MessageCircle, ScanLine, Smartphone } from "lucide-react";
 import { QrScanner } from "@/components/QrScanner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { exportAll, importAll, type ExportDepth } from "@/lib/backup/backup";
-import { newCode, normalizeCode } from "@/lib/sync/crypto";
-import { receiveData, sendData, type Phase } from "@/lib/sync/rtc";
+import { importAll, type ExportDepth } from "@/lib/backup/backup";
+import { normalizeCode } from "@/lib/sync/crypto";
+import { receiveData, type Phase } from "@/lib/sync/rtc";
+import { cancelSend, getSendState, getServerSendState, startSend, subscribeSend } from "@/lib/sync/sendSession";
 
 const phaseText: Record<Phase, string> = {
   waiting: "Warte auf das andere Gerät …",
@@ -30,9 +31,7 @@ function useAbort() {
 }
 
 export function SendDialog({ open, onOpenChange, depth }: { open: boolean; onOpenChange: (o: boolean) => void; depth: ExportDepth }) {
-  const [code, setCode] = useState("");
-  const [phase, setPhase] = useState<Phase>("waiting");
-  const [error, setError] = useState("");
+  const { code, phase, error, active } = useSyncExternalStore(subscribeSend, getSendState, getServerSendState);
   const [qr, setQr] = useState("");
   useEffect(() => {
     if (!code) return;
@@ -44,19 +43,7 @@ export function SendDialog({ open, onOpenChange, depth }: { open: boolean; onOpe
     return () => { live = false; };
   }, [code]);
   useEffect(() => {
-    if (!open) return;
-    const ctrl = new AbortController();
-    const { signal } = ctrl;
-    const c = newCode();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset per opening
-    setCode(c);
-    setError("");
-    setPhase("waiting");
-    exportAll(depth)
-      .then((payload) => sendData(c, payload, setPhase, signal))
-      .then(() => toast.success("Daten übertragen."))
-      .catch((e) => !signal.aborted && setError(e instanceof Error ? e.message : "Übertragung fehlgeschlagen."));
-    return () => ctrl.abort();
+    if (open) startSend(depth);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -73,8 +60,18 @@ export function SendDialog({ open, onOpenChange, depth }: { open: boolean; onOpe
           <img src={qr} alt="QR-Code zum Öffnen auf dem anderen Gerät" width={192} height={192} className="mx-auto rounded-md border" />
         )}
         {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : <p className="text-center text-sm text-muted-foreground">{phaseText[phase]}</p>}
+        {active && <p className="text-center text-xs text-muted-foreground">Sie können diesen Dialog schließen, z. B. um den Link per WhatsApp zu senden. Die Übertragung läuft bis zu 5 Minuten weiter, solange die App geöffnet bleibt. Wird die App geschlossen, bricht sie ab.</p>}
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{phase === "done" ? "Schließen" : "Abbrechen"}</Button>
+          {code && !error && phase !== "done" && (
+            <Button
+              variant="outline"
+              onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(`Reisefloh-Daten übertragen (Code ${code}): ${window.location.origin}/uebertragen#${code}`)}`, "_blank", "noopener,noreferrer")}
+            >
+              <MessageCircle aria-hidden /> Per WhatsApp senden
+            </Button>
+          )}
+          {active && <Button variant="outline" onClick={() => { cancelSend(); onOpenChange(false); }}>Abbrechen</Button>}
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{active ? "Im Hintergrund weiter" : "Schließen"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
