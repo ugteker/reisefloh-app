@@ -15,9 +15,9 @@ export function DefaultDurationsEditor() {
   const [buffers, setBuffers] = useState({ prep: "30", post: "60" });
 
   useEffect(() => {
-    const b = storedBuffers();
-    setBuffers({ prep: String(b.prep), post: String(b.post) });
     getProfile().then((p) => {
+      const b = storedBuffers();
+      setBuffers({ prep: String(b.prep), post: String(b.post) });
       const m: Partial<Record<Purpose, string>> = {};
       for (const x of PURPOSES) {
         const d = defaultDuration(p, x);
