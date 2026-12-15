@@ -12,7 +12,7 @@ import { db } from "@/lib/db/db";
 import { addressKey } from "@/lib/distance/distance";
 import { resolveOneWayMin } from "@/lib/distance/cache";
 import { routeUrl, upcomingVisits, UPCOMING_COLLAPSED } from "@/lib/calc/upcoming";
-import { departureFor } from "@/lib/calc/departure";
+import { departureFor, returnFor } from "@/lib/calc/departure";
 import { storedBuffers } from "@/lib/calendar/travel";
 import { describeWeather, forecastAt, type Weather } from "@/lib/weather";
 
@@ -32,7 +32,10 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     const next = upcomingVisits(visits, new Date(minute * 60_000));
     // outbound leg from the visit's own departure (previous school on multi-visit days)
     const legs = new Map<string, { km?: number; min?: number }>();
-    for (const v of next.slice(0, expanded ? next.length : UPCOMING_COLLAPSED)) {
+    const lastOfDay = next.filter((v) => v.date === next[0]?.date).at(-1);
+    const wanted = next.slice(0, expanded ? next.length : UPCOMING_COLLAPSED);
+    if (lastOfDay && !wanted.includes(lastOfDay)) wanted.push(lastOfDay);
+    for (const v of wanted) {
       const c = await db.routeCache.get(`${addressKey(v.departure)}>${addressKey(v.destination)}`);
       legs.set(v.id, { km: c?.oneWayKm ?? (v.distanceKm ? v.distanceKm / 2 : undefined), min: v.gross?.driveMin ?? c?.oneWayMin });
     }
@@ -51,6 +54,8 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
   const departure = first && (first.date === today || first.date === tomorrow)
     ? departureFor(first, data.legs.get(first.id)?.min, storedBuffers().prep)
     : undefined;
+  const lastOfDay = first && data ? data.next.filter((v) => v.date === first.date).at(-1) : undefined;
+  const homeAt = departure && lastOfDay ? returnFor(lastOfDay, data?.legs.get(lastOfDay.id)?.min, storedBuffers().post) : undefined;
   const lat = first?.destination.lat;
   const lon = first?.destination.lon;
   const [weather, setWeather] = useState<{ key: string; value: Weather } | null>(null);
@@ -84,6 +89,7 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
                 <span className="text-xs text-muted-foreground">
                   Unterricht {departure.teachStart} · {departure.driveMin} min Fahrt{departure.prepMin ? ` + ${departure.prepMin} min Vorbereitung` : ""}
                 </span>
+                {homeAt && <span className="text-xs text-muted-foreground" data-testid="return-home">Zurück zu Hause ca. {homeAt}</span>}
               </div>
               {shownWeather && WeatherIcon && (
                 <span className="flex items-center gap-1.5 text-xs" title="Wetter am Zielort zu Unterrichtsbeginn">

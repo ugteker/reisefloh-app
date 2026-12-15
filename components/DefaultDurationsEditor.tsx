@@ -5,13 +5,18 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DEFAULT_START, FALLBACK_DURATION, defaultDuration } from "@/lib/calc/calc";
+import { saveBuffers, storedBuffers } from "@/lib/calendar/travel";
 import { getProfile, saveProfile } from "@/lib/db/profile";
 import { PURPOSES, type Purpose } from "@/lib/db/types";
 
 export function DefaultDurationsEditor() {
   const [mins, setMins] = useState<Partial<Record<Purpose, string>>>({});
 
+  const [buffers, setBuffers] = useState({ prep: "30", post: "60" });
+
   useEffect(() => {
+    const b = storedBuffers();
+    setBuffers({ prep: String(b.prep), post: String(b.post) });
     getProfile().then((p) => {
       const m: Partial<Record<Purpose, string>> = {};
       for (const x of PURPOSES) {
@@ -31,6 +36,11 @@ export function DefaultDurationsEditor() {
         clean[p] = n;
       }
     }
+    const prep = Number(buffers.prep);
+    const post = Number(buffers.post);
+    if (!Number.isInteger(prep) || prep < 0 || prep > 240) return toast.error("UB Vorbereitung: 0 bis 240 Minuten angeben.");
+    if (!Number.isInteger(post) || post < 0 || post > 240) return toast.error("Nachbesprechung: 0 bis 240 Minuten angeben.");
+    saveBuffers({ prep, post });
     await saveProfile({ defaultDurations: clean, defaultTimes: undefined });
     toast.success("Standarddauer gespeichert.");
   }
@@ -55,6 +65,15 @@ export function DefaultDurationsEditor() {
           </div>
         );
       })}
+      {([["prep", "UB Vorbereitung", "Vor der Ankunft; Teil der Brutto- und Anfahrtsberechnung."], ["post", "Nachbesprechung", "Nach dem Unterricht, vor der Rückfahrt."]] as const).map(([k, label, hint]) => (
+        <div key={k} className="grid grid-cols-[minmax(0,1fr)_minmax(0,8rem)] items-center gap-3">
+          <div className="grid">
+            <span className="text-sm font-medium">{label}</span>
+            <span className="text-xs text-muted-foreground">{hint}</span>
+          </div>
+          <Input aria-label={`${label} in Minuten`} type="number" min={0} max={240} step={5} value={buffers[k]} onChange={(e) => setBuffers((s) => ({ ...s, [k]: e.target.value }))} />
+        </div>
+      ))}
       <div><Button onClick={save}>Speichern</Button></div>
     </div>
   );
