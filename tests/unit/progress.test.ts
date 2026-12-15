@@ -20,6 +20,7 @@ describe("visitProgress", () => {
     expect(p.current).toBe("drive");
     expect(p.minutesLeft).toBe(10);
     expect(p.totalLeft).toBe(180);
+    expect(p.homeAt).toBe("12:20");
     expect(p.segments[0].done).toBe(0.5);
     expect(visitProgress(visit, 20, buffers, at(10, 30))!.current).toBe("visit");
     expect(visitProgress(visit, 20, buffers, at(12, 10))!.current).toBe("back");
@@ -31,5 +32,20 @@ describe("visitProgress", () => {
     const p = visitProgress(g, undefined, buffers, at(11, 20))!;
     expect(p.current).toBe("post");
     expect(p.segments.map((s) => s.minutes)).toEqual([20, 15, 60, 30, 20]);
+  });
+
+  it("chains visits on the same day: drive on instead of home, total time up to the last drive home", () => {
+    const second = { date: "2026-12-15", startTime: "12:30", endTime: "13:30" };
+    const day = { homeAt: "15:00" };
+    const first = visitProgress(visit, 20, buffers, at(11, 50), { ...day, nextDriveMin: 30 })!;
+    expect(first.current).toBe("post");
+    expect(first.segments.map((s) => s.phase)).toEqual(["drive", "prep", "visit", "post", "onward"]);
+    expect(visitProgress(visit, 20, buffers, at(12, 10), { ...day, nextDriveMin: 30 })!.current).toBe("onward");
+    expect(first.totalLeft).toBe(190);
+    expect(first.homeAt).toBe("15:00");
+    // the follow-up visit starts at its preparation, the drive there belongs to the visit before
+    const p = visitProgress(second, 30, buffers, at(12, 10), { ...day, hasPrevious: true })!;
+    expect(p.segments.map((s) => s.phase)).toEqual(["prep", "visit", "post", "back"]);
+    expect(p.current).toBe("prep");
   });
 });

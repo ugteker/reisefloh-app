@@ -24,17 +24,18 @@ const PHASES: Record<Phase, { label: string; Icon: typeof Car }> = {
   prep: { label: "Vorbereitung", Icon: Backpack },
   visit: { label: "Unterricht", Icon: School },
   post: { label: "Nachbereitung", Icon: NotebookPen },
+  onward: { label: "Weiterfahrt", Icon: Car },
   back: { label: "Rückfahrt", Icon: House },
 };
 
-/** Subtle timeline of the visit day: one thin segment and icon per phase, the current phase highlighted and labelled. */
 const duration = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}` : `${min} min`);
 
+/** Subtle timeline of a visit: one thin segment and icon per phase, the current phase highlighted and labelled. */
 function DayProgress({ progress }: { progress: NonNullable<ReturnType<typeof visitProgress>> }) {
   const { label } = PHASES[progress.current];
   return (
     <div className="grid gap-0.5 pb-1" data-testid="day-progress">
-      <div className="flex gap-0.5" role="progressbar" aria-label={`${label}, noch ${duration(progress.minutesLeft)}; gesamt noch ${duration(progress.totalLeft)}`}>
+      <div className="flex gap-0.5" role="progressbar" aria-label={`${label}, noch ${duration(progress.minutesLeft)}; zu Hause ${progress.homeAt}, noch ${duration(progress.totalLeft)}`}>
         {progress.segments.map((s) => {
           const { label: name, Icon } = PHASES[s.phase];
           const active = s.phase === progress.current;
@@ -48,9 +49,9 @@ function DayProgress({ progress }: { progress: NonNullable<ReturnType<typeof vis
           );
         })}
       </div>
-      <div className="flex justify-between gap-2 text-[11px] text-muted-foreground">
-        <span>{label} · noch {duration(progress.minutesLeft)}</span>
-        <span>Gesamt noch {duration(progress.totalLeft)}</span>
+      <div className="grid text-[11px] text-muted-foreground">
+        <span className="font-medium text-foreground/80">{label} · noch {duration(progress.minutesLeft)}</span>
+        <span className="flex items-center gap-1"><House className="size-3" aria-hidden />Gesamt noch {duration(progress.totalLeft)} · zu Hause {progress.homeAt}</span>
       </div>
     </div>
   );
@@ -70,9 +71,8 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     const next = upcomingVisits(visits, new Date(minute * 60_000));
     // outbound leg from the visit's own departure (previous school on multi-visit days)
     const legs = new Map<string, { km?: number; min?: number }>();
-    const lastOfDay = next.filter((v) => v.date === next[0]?.date).at(-1);
     const wanted = next.slice(0, expanded ? next.length : UPCOMING_COLLAPSED);
-    if (lastOfDay && !wanted.includes(lastOfDay)) wanted.push(lastOfDay);
+    for (const v of next.filter((x) => x.date === next[0]?.date)) if (!wanted.includes(v)) wanted.push(v);
     for (const v of wanted) {
       const c = await db.routeCache.get(`${addressKey(v.departure)}>${addressKey(v.destination)}`);
       legs.set(v.id, { km: c?.oneWayKm ?? (v.distanceKm ? v.distanceKm / 2 : undefined), min: v.gross?.driveMin ?? c?.oneWayMin });
@@ -94,7 +94,20 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     : undefined;
   const lastOfDay = first && data ? data.next.filter((v) => v.date === first.date).at(-1) : undefined;
   const homeAt = departure && lastOfDay ? returnFor(lastOfDay, data?.legs.get(lastOfDay.id)?.min, storedBuffers().post) : undefined;
-  const firstProgress = first && data ? visitProgress(first, data.legs.get(first.id)?.min, storedBuffers(), now) : undefined;
+  const progressOf = (v: NonNullable<typeof first>) => {
+    if (!data) return undefined;
+    const sameDay = data.next.filter((x) => x.date === v.date);
+    const i = sameDay.indexOf(v);
+    const last = sameDay.at(-1)!;
+    const buffers = storedBuffers();
+    const next = sameDay[i + 1];
+    return visitProgress(v, data.legs.get(v.id)?.min, buffers, now, {
+      hasPrevious: i > 0,
+      nextDriveMin: next ? (data.legs.get(next.id)?.min ?? 0) : undefined,
+      homeAt: returnFor(last, data.legs.get(last.id)?.min, buffers.post),
+    });
+  };
+  const firstProgress = first ? progressOf(first) : undefined;
   const lat = first?.destination.lat;
   const lon = first?.destination.lon;
   const [weather, setWeather] = useState<{ key: string; value: Weather } | null>(null);
@@ -146,9 +159,9 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
               const leg = data.legs.get(v.id);
               const km = leg?.km !== undefined ? Math.round(leg.km * 10) / 10 : undefined;
               const dur = leg?.min !== undefined ? ` (${Math.round(leg.min)} min)` : "";
-              const progress = visitProgress(v, leg?.min, storedBuffers(), now);
+              const progress = progressOf(v);
               return (
-                <li key={v.id} className="grid gap-1 py-2">
+                <li key={v.id} className="grid grid-cols-[minmax(0,1fr)] gap-1 py-2">
                   <div className="flex items-center gap-3">
                   <Link href={`/besuche/${v.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md hover:bg-muted/50">
                     <span className={`grid min-w-12 justify-items-center rounded-md py-1 leading-tight font-semibold ${isToday ? "bg-primary/20" : "bg-primary/10"}`}>
