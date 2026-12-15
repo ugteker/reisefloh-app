@@ -22,17 +22,19 @@ const WEATHER_ICONS = { sun: Sun, partly: CloudSun, cloud: Cloud, fog: CloudFog,
 const PHASES: Record<Phase, { label: string; Icon: typeof Car }> = {
   drive: { label: "Anfahrt", Icon: Car },
   prep: { label: "Vorbereitung", Icon: Backpack },
-  visit: { label: "Termin", Icon: School },
+  visit: { label: "Unterricht", Icon: School },
   post: { label: "Nachbereitung", Icon: NotebookPen },
   back: { label: "Rückfahrt", Icon: House },
 };
 
 /** Subtle timeline of the visit day: one thin segment and icon per phase, the current phase highlighted and labelled. */
+const duration = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}` : `${min} min`);
+
 function DayProgress({ progress }: { progress: NonNullable<ReturnType<typeof visitProgress>> }) {
   const { label } = PHASES[progress.current];
   return (
     <div className="grid gap-0.5 pb-1" data-testid="day-progress">
-      <div className="flex gap-0.5" role="progressbar" aria-label={`${label}, noch ${progress.minutesLeft} min`}>
+      <div className="flex gap-0.5" role="progressbar" aria-label={`${label}, noch ${duration(progress.minutesLeft)}; gesamt noch ${duration(progress.totalLeft)}`}>
         {progress.segments.map((s) => {
           const { label: name, Icon } = PHASES[s.phase];
           const active = s.phase === progress.current;
@@ -46,7 +48,10 @@ function DayProgress({ progress }: { progress: NonNullable<ReturnType<typeof vis
           );
         })}
       </div>
-      <span className="text-[11px] text-muted-foreground">{label} · noch {progress.minutesLeft} min</span>
+      <div className="flex justify-between gap-2 text-[11px] text-muted-foreground">
+        <span>{label} · noch {duration(progress.minutesLeft)}</span>
+        <span>Gesamt noch {duration(progress.totalLeft)}</span>
+      </div>
     </div>
   );
 }
@@ -114,11 +119,11 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
             <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4 text-muted-foreground" aria-hidden />Als Nächstes</h2>
             {onShowAll && <Button variant="ghost" size="sm" onClick={onShowAll}>Alle Termine<ArrowRight className="size-4" aria-hidden /></Button>}
           </div>
-          {first && departure && (
+          {first && departure && !firstProgress && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-primary/10 px-3 py-2 text-sm" data-testid="departure">
               <div className="grid">
                 <span className="flex items-center gap-2 font-semibold"><Car className="size-4" aria-hidden />
-                  {firstProgress ? PHASES[firstProgress.current].label : first.date === today && departure.leaveAt <= format(now, "HH:mm") ? "Jetzt losfahren" : `${first.date === today ? "Heute" : "Morgen"} losfahren um ${departure.leaveAt}`}
+                  {first.date === today && departure.leaveAt <= format(now, "HH:mm") ? "Jetzt losfahren" : `${first.date === today ? "Heute" : "Morgen"} losfahren um ${departure.leaveAt}`}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   Unterricht {departure.teachStart} · {departure.driveMin} min Fahrt{departure.prepMin ? ` + ${departure.prepMin} min Vorbereitung` : ""}

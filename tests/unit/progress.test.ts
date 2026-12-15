@@ -19,6 +19,7 @@ describe("visitProgress", () => {
     expect(p.segments.map((s) => [s.phase, s.minutes])).toEqual([["drive", 20], ["prep", 30], ["visit", 60], ["post", 60], ["back", 20]]);
     expect(p.current).toBe("drive");
     expect(p.minutesLeft).toBe(10);
+    expect(p.totalLeft).toBe(180);
     expect(p.segments[0].done).toBe(0.5);
     expect(visitProgress(visit, 20, buffers, at(10, 30))!.current).toBe("visit");
     expect(visitProgress(visit, 20, buffers, at(12, 10))!.current).toBe("back");
