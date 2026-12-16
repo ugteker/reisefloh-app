@@ -9,6 +9,7 @@ import { ArrowRight, CalendarRange, Car, List, Map as MapIcon, Users } from "luc
 import { Button } from "@/components/ui/button";
 import { CycleDashboard } from "@/components/cycle/CycleDashboard";
 import { DeadlineBanner } from "@/components/cycle/DeadlineBanner";
+import { InstallBanner } from "@/components/cycle/InstallBanner";
 import { NextUp } from "@/components/cycle/NextUp";
 import { NewCycleButton } from "@/components/cycle/NewCycleButton";
 import { Coach } from "@/components/Coach";
@@ -84,6 +85,7 @@ export default function ZyklusPage() {
         )}
       </div>
       {cycle && <DeadlineBanner cycleId={cycle.id} link dismissible />}
+      {!!visitCount && <InstallBanner />}
       {cycle && <NextUp cycleId={cycle.id} onShowAll={() => {
         setView("visits");
         viewsRef.current?.scrollIntoView({ block: "start" });

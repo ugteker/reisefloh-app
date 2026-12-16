@@ -6,7 +6,7 @@ import { Download, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { isIos, isStandalone, promptInstall, startInstallTracking, useInstall } from "@/lib/pwa/install";
+import { promptInstall, startInstallTracking, useInstall } from "@/lib/pwa/install";
 
 const DISMISS_KEY = "rka-install-toast-closed";
 
@@ -39,16 +39,6 @@ export function PwaStatus() {
       });
     };
     const onInstalled = () => toast.dismiss("install");
-    // iOS has no install event; show a manual hint instead
-    if (isIos() && !isStandalone() && !localStorage.getItem(DISMISS_KEY)) {
-      toast("Als App installieren", {
-        id: "install",
-        description: "Nur als App bleiben Ihre Daten dauerhaft erhalten, Safari löscht sie sonst nach 7 Tagen. Tippen Sie auf Teilen → „Zum Home-Bildschirm“.",
-        duration: 25000,
-        closeButton: true,
-        onDismiss: () => localStorage.setItem(DISMISS_KEY, "1"),
-      });
-    }
     startInstallTracking(onPrompt);
     window.addEventListener("appinstalled", onInstalled);
     // asks the browser not to evict the local data when storage runs low
