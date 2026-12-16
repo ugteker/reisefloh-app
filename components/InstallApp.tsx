@@ -1,8 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { Download, Share, SquarePlus } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { Download, Share } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IosInstallGuide } from "@/components/IosInstallGuide";
 import { isIos, isStandalone, promptInstall, useInstall } from "@/lib/pwa/install";
 
 const noop = () => () => {};
@@ -11,6 +12,7 @@ const noop = () => () => {};
 export function InstallApp() {
   const { event, installed } = useInstall();
   const client = useSyncExternalStore(noop, () => true, () => false);
+  const [guide, setGuide] = useState(false);
   if (!client) return null;
   const standalone = installed || isStandalone();
   return (
@@ -24,11 +26,11 @@ export function InstallApp() {
           <Button className="justify-self-start" onClick={() => void promptInstall()}><Download className="size-4" aria-hidden />Installieren</Button>
         </>
       ) : isIos() ? (
-        <ol className="grid gap-2 text-sm">
-          <li className="flex items-center gap-2"><Share className="size-4 shrink-0" aria-hidden />In Safari unten auf „Teilen“ tippen.</li>
-          <li className="flex items-center gap-2"><SquarePlus className="size-4 shrink-0" aria-hidden />„Zum Home-Bildschirm“ wählen und bestätigen.</li>
-          <li className="text-muted-foreground">Nur so bleiben Ihre Daten dauerhaft erhalten: Safari löscht Daten von Webseiten, die 7 Tage nicht geöffnet wurden. Sichern Sie sie zusätzlich unter „Daten“.</li>
-        </ol>
+        <>
+          <p className="text-sm text-muted-foreground">Nur so bleiben Ihre Daten dauerhaft erhalten: Safari löscht Daten von Webseiten, die 7 Tage nicht geöffnet wurden. Sichern Sie sie zusätzlich unter „Daten“.</p>
+          <Button className="justify-self-start" onClick={() => setGuide(true)}><Share className="size-4" aria-hidden />So geht’s</Button>
+          <IosInstallGuide open={guide} onOpenChange={setGuide} />
+        </>
       ) : (
         <p className="text-sm text-muted-foreground">Öffnen Sie das Browsermenü (⋮) und wählen Sie „App installieren“ oder „Zum Startbildschirm hinzufügen“. Der Installieren-Button erscheint hier, sobald der Browser die Installation anbietet.</p>
       )}
