@@ -198,25 +198,25 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex min-w-0 items-center gap-2 text-lg font-medium [overflow-wrap:anywhere]"><Users className="size-5 shrink-0" aria-hidden />Lehramtsanwärter(innen) ({students.length})</h2>
+        <h2 className="flex min-w-0 items-center gap-2 text-lg font-medium [overflow-wrap:anywhere] max-sm:sr-only"><Users className="size-5 shrink-0" aria-hidden />Lehramtsanwärter(innen) ({students.length})</h2>
         {students.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            {students.length > 1 && (
+              <Select items={sortItems} value={sort} onValueChange={(v) => setSort(v as "name" | "visit")}>
+                <SelectTrigger aria-label="Sortieren nach" size="sm" className="w-fit shrink-0">
+                  <ArrowUpDown className="size-4 text-muted-foreground" aria-hidden />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {sortItems.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
             <PlanMenu cycle={cycle} />
-            <Button size="sm" onClick={() => setAdding(true)}><UserPlus className="size-4" aria-hidden /><span className="sm:hidden">LAA</span><span className="hidden sm:inline">LAA hinzufügen</span></Button>
+            <Button size="sm" className="ml-auto sm:ml-0" onClick={() => setAdding(true)}><UserPlus className="size-4" aria-hidden /><span className="sm:hidden">LAA</span><span className="hidden sm:inline">LAA hinzufügen</span></Button>
           </div>
         )}
       </div>
-      {students.length > 1 && (
-        <Select items={sortItems} value={sort} onValueChange={(v) => setSort(v as "name" | "visit")}>
-          <SelectTrigger aria-label="Sortieren nach" size="sm" className="w-fit">
-            <ArrowUpDown className="size-4 text-muted-foreground" aria-hidden />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {sortItems.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      )}
       {progress && <p className="text-sm text-muted-foreground" aria-live="polite">{progress}</p>}
       {(visits ?? []).length === 0 && (
         <ol className="grid gap-2 rounded-lg border bg-muted/30 p-4 text-sm">
@@ -247,14 +247,13 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
               <button type="button" className="flex min-h-11 w-full items-start gap-2 text-left" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)}>
                 {open.has(s.id) ? <ChevronDown className="mt-0.5 size-6 shrink-0 rounded-full border bg-background p-0.5 text-primary shadow-sm" aria-hidden /> : <ChevronRight className="mt-0.5 size-6 shrink-0 rounded-full border bg-background p-0.5 text-primary shadow-sm" aria-hidden />}
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <span className="block font-medium">{s.name}</span>
+                  <span className="flex items-baseline justify-between gap-2"><span className="font-medium">{s.name}</span><span className="flex shrink-0 items-baseline gap-1 text-sm tabular-nums"><PopCount n={countOf(s.id)} of={target} /><span className="text-xs text-muted-foreground">{countOf(s.id) === 1 ? "Besuch" : "Besuche"}</span></span></span>
                   <span className="mt-1 flex items-start gap-1 text-sm text-muted-foreground"><School className="mt-0.5 size-4 shrink-0" aria-hidden />{schoolName(s.schoolId)}</span>
                   {school && <span className="ml-5 block text-xs text-muted-foreground">{school.address.street}, {school.address.postcode} {school.address.city}</span>}
                 </span>
-                <span className="flex shrink-0 flex-col items-center text-sm tabular-nums"><PopCount n={countOf(s.id)} of={target} /><span className="text-xs text-muted-foreground">{countOf(s.id) === 1 ? "Besuch" : "Besuche"}</span></span>
               </button>
-              <div className="flex items-center justify-end gap-2">
-                <Coach show={guideVisit && s.id === sorted[0].id} side="top" title="Besuch eintragen" text="Klicken Sie bei der Person auf „Besuch“."><Button onClick={() => setQuick(s)}><Plus className="size-4" aria-hidden />Besuch</Button></Coach>
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 [&>span]:flex [&>span]:w-full [&_button]:w-full"><Coach show={guideVisit && s.id === sorted[0].id} side="top" title="Besuch eintragen" text="Klicken Sie bei der Person auf „Besuch“."><Button className="shrink-0" onClick={() => setQuick(s)}><Plus className="size-4" aria-hidden />Besuch</Button></Coach></div>
                 <Button size="icon" variant="outline" aria-label={`${s.name} bearbeiten`} onClick={() => setEditing(s)}><Pencil className="size-4" aria-hidden /></Button>
                 <ShareVisitsButton student={s} school={school} visits={shareVisits.get(s.id) ?? []} pastVisits={pastVisits.get(s.id)} />
               </div>
