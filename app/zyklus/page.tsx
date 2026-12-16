@@ -95,10 +95,23 @@ export default function ZyklusPage() {
       {cycle && (
         <section ref={viewsRef} className="grid scroll-mt-24 gap-4 border-t pt-6">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex w-fit gap-0.5 rounded-lg bg-muted p-0.5" role="group" aria-label="Ansicht">
-                <Button variant={view === "people" ? "outline" : "ghost"} size="sm" aria-pressed={view === "people"} onClick={() => setView("people")}><Users className="size-4" aria-hidden />Personen</Button>
-                <Button ref={visitsButtonRef} variant={view === "visits" ? "outline" : "ghost"} size="sm" aria-pressed={view === "visits"} onClick={() => setView("visits")}><List className="size-4" aria-hidden />Termine</Button>
-                {!!visitCount && <Button variant={view === "map" ? "outline" : "ghost"} size="sm" aria-pressed={view === "map"} onClick={() => setView("map")}><MapIcon className="size-4" aria-hidden />Karte</Button>}
+              <div className="flex w-full border-b" role="group" aria-label="Ansicht">
+                {([
+                  { id: "people", label: "Personen", Icon: Users },
+                  { id: "visits", label: "Termine", Icon: List },
+                  ...(visitCount ? [{ id: "map", label: "Karte", Icon: MapIcon }] : []),
+                ] as const).map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    ref={id === "visits" ? visitsButtonRef : undefined}
+                    type="button"
+                    aria-pressed={view === id}
+                    onClick={() => setView(id as typeof view)}
+                    className={`-mb-px flex min-h-11 flex-1 items-center justify-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors ${view === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                  >
+                    <Icon className="size-4" aria-hidden />{label}
+                  </button>
+                ))}
               </div>
               {view === "map" && !!visitCount && (
                 <Button variant={routes ? "default" : "outline"} size="sm" className={routes ? "ml-auto" : "ml-auto border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"} aria-pressed={routes} title="Fahrtwege anzeigen" onClick={() => setRoutes((r) => !r)}>
