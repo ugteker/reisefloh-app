@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet } from "@/components/sheet/Sheet";
 import { DeadlineBanner } from "@/components/cycle/DeadlineBanner";
+import { CostDashboard } from "@/components/cycle/CycleDashboard";
 import { paginate } from "@/lib/calc/paginate";
 import { isClaimed } from "@/lib/calc/calc";
 import { db } from "@/lib/db/db";
@@ -151,6 +152,7 @@ export default function AbrechnungPage() {
       <div className="print:hidden grid gap-4">
         <h1 className="flex items-center gap-2 text-2xl font-semibold"><Receipt className="size-6" aria-hidden />Abrechnung</h1>
         <DeadlineBanner cycleId={cycle.id} />
+        <CostDashboard cycle={cycle} />
         {selected.length === 0 ? (
           <div className="grid justify-items-start gap-2 rounded-lg border border-dashed p-6 text-sm">
             <p className="flex items-center gap-2 font-medium"><CircleCheck className="size-4 text-muted-foreground" aria-hidden />{settled.length ? `Alles abgerechnet in „${cycle.name}“.` : `Noch keine durchgeführten Besuche in „${cycle.name}“.`}</p>
