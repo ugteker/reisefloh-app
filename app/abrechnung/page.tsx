@@ -162,6 +162,7 @@ export default function AbrechnungPage() {
         ) : (
           <>
             <section aria-label="Zusammenfassung" className="grid gap-3 rounded-lg border bg-card p-4">
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><Receipt className="size-5 text-muted-foreground" aria-hidden />Diese Abrechnung</h2>
               {data.cycles.length > 1 ? (
                 <Select items={data.cycles.map((c) => ({ value: c.id, label: c.name }))} value={cycle.id} onValueChange={(v) => { setPicked(v as string); setChecked([]); }}>
                   <SelectTrigger aria-label="Durchgang" className="w-full sm:w-64">
@@ -174,7 +175,7 @@ export default function AbrechnungPage() {
                   </SelectContent>
                 </Select>
               ) : (
-                <p className="flex items-center gap-2 font-medium"><CalendarRange className="size-4 text-muted-foreground" aria-hidden />{cycle.name}</p>
+                <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarRange className="size-4" aria-hidden />{cycle.name}</p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="grid gap-0.5">
