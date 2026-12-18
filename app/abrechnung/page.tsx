@@ -244,7 +244,7 @@ export default function AbrechnungPage() {
                   <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
                     <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
                     <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
-                    <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{v.paidAt ? `bereits abgerechnet am ${dateDE(v.paidAt)}` : `abgerechnet am ${dateDE(v.settledAt!)}`}</span>
+                    <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{v.paidAt ? `abgerechnet am ${dateDE(v.paidAt)}` : `abgerechnet am ${dateDE(v.settledAt!)}`}</span>
                   </span>
                   <Button size="sm" variant="ghost" onClick={() => (v.paidAt ? setPaid([v.id], undefined) : setSettled([v.id], undefined))}><Undo2 className="size-4" aria-hidden />Rückgängig</Button>
                 </li>
