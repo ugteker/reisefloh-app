@@ -42,6 +42,12 @@ describe("forecast", () => {
     expect(f.settled).toMatchObject({ visits: 2, km: 150 });
     expect(f.remainingPayout).toBeCloseTo(2 * 35 + 5 * 20 + 20 * 0.35);
   });
+  it("leaves excluded visits out of all money but still counts them as done", () => {
+    const f = forecast([{ ...v("1", "a", 100), excluded: true }, v("2", "a", 50)], students, 5, { a: 35, b: 20 });
+    expect(f.doneVisits).toBe(2);
+    expect(f.total.km).toBe(50);
+    expect(f.remainingPayout).toBeCloseTo(3 * 35 + 5 * 20 + 50 * 0.35);
+  });
   it("ignores planned visits: not done, not in totals, still remaining", () => {
     const f = forecast([...visits, { ...v("4", "b", 80), date: "2099-01-01" }], students, 5, { a: 35, b: 20 });
     expect(f.perStudent.get("b")).toMatchObject({ visits: 0, km: 0, remaining: 5 });

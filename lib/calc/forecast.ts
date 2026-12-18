@@ -72,11 +72,11 @@ export function forecast(
     }
   }
 
-  const all = totals(visits.map(rowCalc));
+  const all = totals(visits.filter((v) => !v.excluded).map(rowCalc));
   const settledVisits = visits.filter((v) => v.settledAt || v.paidAt);
   const settledTotals = totals(settledVisits.map(rowCalc));
   // past visits not yet settled or paid are still money to come, at their actual value
-  const openTotals = totals(visits.filter((v) => !v.settledAt && !v.paidAt).map(rowCalc));
+  const openTotals = totals(visits.filter((v) => !v.settledAt && !v.paidAt && !v.excluded).map(rowCalc));
   const scheduled = allVisits.filter((v) => isPlanned(v) && v.studentId);
   return {
     perStudent,

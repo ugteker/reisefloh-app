@@ -125,6 +125,12 @@ export const setSettled = (ids: string[], settledAt: string | undefined) =>
     v.settledAt = settledAt;
   });
 
+/** Takes visits out of the reimbursement (true) or, with false, puts them back. */
+export const setExcluded = (ids: string[], excluded: boolean) =>
+  db.visits.where("id").anyOf(ids).modify((v) => {
+    v.excluded = excluded || undefined;
+  });
+
 /** Marks visits as already settled elsewhere (date) or, with `undefined`, open again. */
 export const setPaid = (ids: string[], paidAt: string | undefined) =>
   db.visits.where("id").anyOf(ids).modify((v) => {

@@ -56,6 +56,7 @@ export function DeadlineBanner({ cycleId, link, dismissible }: { cycleId: string
 export function DeadlineBadge({ visit }: { visit: Visit }) {
   if (isPlanned(visit)) return null;
   const state = deadlineState(visit);
+  if (state === "excluded") return <Badge variant="outline" className="text-muted-foreground">nicht abgerechnet</Badge>;
   if (state === "paid") return <Badge variant="outline" className="border-success/40 bg-success/10 text-success">abgerechnet {fmt(visit.paidAt!)}</Badge>;
   if (state === "settled") return <Badge variant="outline" className="border-success/40 bg-success/10 text-success">abgerechnet {fmt(visit.settledAt!)}</Badge>;
   if (state === "overdue") return <Badge variant="destructive">Frist abgelaufen</Badge>;
