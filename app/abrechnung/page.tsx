@@ -9,9 +9,7 @@ import { exportXlsx } from "@/lib/export/fillTemplate";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet } from "@/components/sheet/Sheet";
 import { DeadlineBanner } from "@/components/cycle/DeadlineBanner";
@@ -55,7 +53,6 @@ export default function AbrechnungPage() {
   const [picked, setPicked] = useState<string>();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [bankAsk, setBankAsk] = useState<"print" | "xlsx">();
-  const [checked, setChecked] = useState<string[]>([]);
   const router = useRouter();
 
   const cycle = data?.cycles.find((c) => c.id === picked) ?? data?.cycles.find((c) => c.active) ?? data?.cycles[0];
@@ -70,7 +67,6 @@ export default function AbrechnungPage() {
   }, [data, cycle]);
   const settled = useMemo(() => (data?.visits ?? []).filter((v) => v.cycleId === cycle?.id && isClaimed(v) && (v.settledAt || v.paidAt)).sort((a, b) => a.date.localeCompare(b.date)), [data, cycle]);
   const names = useMemo(() => new Map((data?.students ?? []).map((s) => [s.id, s.name])), [data]);
-  const picks = checked.filter((id) => selected.some((v) => v.id === id));
   const pages = useMemo(() => paginate(selected), [selected]);
   const missing = selected.filter((v) => !v.distanceKm);
   const sum = pages.reduce((a, p) => a + p.totals.payout, 0);
@@ -140,17 +136,29 @@ export default function AbrechnungPage() {
     toast.success(`${ids.length} ${ids.length === 1 ? "Besuch" : "Besuche"} als abgerechnet markiert.`, { action: { label: "Rückgängig", onClick: () => setSettled(ids, undefined) } });
   }
 
-  async function markPaid() {
-    const ids = picks;
-    setChecked([]);
-    await setPaid(ids, todayISO());
-    toast.success(`${ids.length} ${ids.length === 1 ? "Besuch" : "Besuche"} als bezahlt markiert.`, { action: { label: "Rückgängig", onClick: () => setPaid(ids, undefined) } });
+  async function markPaid(id: string) {
+    await setPaid([id], todayISO());
+    toast.success("Besuch als bereits abgerechnet markiert.", { action: { label: "Rückgängig", onClick: () => setPaid([id], undefined) } });
   }
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="print:hidden grid gap-4">
         <h1 className="flex items-center gap-2 text-2xl font-semibold"><Receipt className="size-6" aria-hidden />Abrechnung</h1>
+        {data.cycles.length > 1 ? (
+          <Select items={data.cycles.map((c) => ({ value: c.id, label: c.name }))} value={cycle.id} onValueChange={(v) => { setPicked(v as string); }}>
+            <SelectTrigger aria-label="Durchgang" className="w-full sm:w-64">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {data.cycles.map((c) => (
+                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <p className="flex items-center gap-2 text-base font-medium"><CalendarRange className="size-5 text-muted-foreground" aria-hidden />{cycle.name}</p>
+        )}
         <DeadlineBanner cycleId={cycle.id} />
         <CostDashboard cycle={cycle} />
         {selected.length === 0 ? (
@@ -163,20 +171,6 @@ export default function AbrechnungPage() {
           <>
             <section aria-label="Zusammenfassung" className="grid gap-3 rounded-lg border bg-card p-4">
               <h2 className="flex items-center gap-2 text-lg font-semibold"><Receipt className="size-5 text-muted-foreground" aria-hidden />Diese Abrechnung</h2>
-              {data.cycles.length > 1 ? (
-                <Select items={data.cycles.map((c) => ({ value: c.id, label: c.name }))} value={cycle.id} onValueChange={(v) => { setPicked(v as string); setChecked([]); }}>
-                  <SelectTrigger aria-label="Durchgang" className="w-full sm:w-64">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {data.cycles.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarRange className="size-4" aria-hidden />{cycle.name}</p>
-              )}
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="grid gap-0.5">
                   <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
@@ -195,6 +189,24 @@ export default function AbrechnungPage() {
                   </Button>
                 </div>
               </div>
+              <details className="border-t pt-3 text-sm">
+                <summary className="flex cursor-pointer items-center gap-2 font-medium"><ListChecks className="size-4 text-muted-foreground" aria-hidden />Besuche anzeigen</summary>
+                <ul className="mt-2 grid gap-0.5">
+                  {selected.map((v) => (
+                    <li key={v.id} className="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-muted/50">
+                      <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center">
+                        <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
+                        {v.studentId && names.get(v.studentId) && <span className="flex items-center gap-1.5"><User className="size-3.5 text-muted-foreground" aria-hidden />{names.get(v.studentId)}</span>}
+                        <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
+                        <span className="flex items-center gap-1.5 tabular-nums text-muted-foreground sm:ml-auto"><Route className="size-3.5" aria-hidden />{v.distanceKm ?? 0} km</span>
+                      </span>
+                      <Button size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground" aria-label={`Besuch vom ${dateDE(v.date)} als bereits abgerechnet markieren`} title="Bereits abgerechnet? Aus dieser Abrechnung nehmen" onClick={() => markPaid(v.id)}>
+                        <BadgeCheck className="size-4" aria-hidden />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </section>
             {missing.length > 0 && (
               <Alert variant="destructive">
@@ -209,41 +221,6 @@ export default function AbrechnungPage() {
               </Alert>
             )}
           </>
-        )}
-        {selected.length > 0 && (
-          <details className="rounded-lg border p-3 text-sm">
-            <summary className="flex cursor-pointer items-center gap-2 font-medium"><ListChecks className="size-4 text-muted-foreground" aria-hidden />In dieser Abrechnung ({selected.length})</summary>
-            <div className="mt-2 grid gap-2">
-              <Label className="flex items-center gap-2 font-normal">
-                <Checkbox
-                  checked={picks.length === selected.length}
-                  indeterminate={picks.length > 0 && picks.length < selected.length}
-                  onCheckedChange={(c) => setChecked(c ? selected.map((v) => v.id) : [])}
-                />
-                Alle auswählen
-              </Label>
-              <ul className="grid gap-0.5">
-                {selected.map((v) => (
-                  <li key={v.id}>
-                    <Label className="flex items-start gap-3 rounded-md px-2 py-1.5 font-normal hover:bg-muted/50">
-                      <Checkbox className="mt-0.5 shrink-0" checked={picks.includes(v.id)} onCheckedChange={(c) => setChecked(picks.filter((id) => id !== v.id).concat(c ? [v.id] : []))} />
-                      <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center">
-                        <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
-                        {v.studentId && names.get(v.studentId) && <span className="flex items-center gap-1.5"><User className="size-3.5 text-muted-foreground" aria-hidden />{names.get(v.studentId)}</span>}
-                        <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
-                        <span className="flex items-center gap-1.5 tabular-nums text-muted-foreground sm:ml-auto"><Route className="size-3.5" aria-hidden />{v.distanceKm ?? 0} km</span>
-                      </span>
-                    </Label>
-                  </li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" disabled={picks.length === 0} onClick={markPaid}>
-                  <BadgeCheck className="size-4" aria-hidden />Bereits bezahlt{picks.length > 0 && ` (${picks.length})`}
-                </Button>
-              </div>
-            </div>
-          </details>
         )}
       </div>
       {selected.length > 0 && (
@@ -260,14 +237,14 @@ export default function AbrechnungPage() {
       <div className="print:hidden grid gap-4">
         {settled.length > 0 && (
           <details className="rounded-lg border p-3 text-sm">
-            <summary className="flex cursor-pointer items-center gap-2 font-medium"><History className="size-4 text-muted-foreground" aria-hidden />Bereits abgerechnet / bezahlt ({settled.length})</summary>
+            <summary className="flex cursor-pointer items-center gap-2 font-medium"><History className="size-4 text-muted-foreground" aria-hidden />Bereits abgerechnet ({settled.length})</summary>
             <ul className="mt-2 grid gap-0.5">
               {settled.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md px-2 py-1 hover:bg-muted/50">
                   <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
                     <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
                     <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
-                    <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{v.paidAt ? `bezahlt am ${dateDE(v.paidAt)}` : `abgerechnet am ${dateDE(v.settledAt!)}`}</span>
+                    <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{v.paidAt ? `abgerechnet am ${dateDE(v.paidAt)}` : `abgerechnet am ${dateDE(v.settledAt!)}`}</span>
                   </span>
                   <Button size="sm" variant="ghost" onClick={() => (v.paidAt ? setPaid([v.id], undefined) : setSettled([v.id], undefined))}><Undo2 className="size-4" aria-hidden />Rückgängig</Button>
                 </li>

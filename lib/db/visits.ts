@@ -125,7 +125,7 @@ export const setSettled = (ids: string[], settledAt: string | undefined) =>
     v.settledAt = settledAt;
   });
 
-/** Marks visits as already paid (date) or, with `undefined`, open again. */
+/** Marks visits as already settled elsewhere (date) or, with `undefined`, open again. */
 export const setPaid = (ids: string[], paidAt: string | undefined) =>
   db.visits.where("id").anyOf(ids).modify((v) => {
     v.paidAt = paidAt;
