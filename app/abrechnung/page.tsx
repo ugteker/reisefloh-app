@@ -56,6 +56,7 @@ export default function AbrechnungPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [bankAsk, setBankAsk] = useState<"print" | "xlsx">();
   const [checked, setChecked] = useState<string[]>([]);
+  const [paidMode, setPaidMode] = useState(false);
   const router = useRouter();
 
   const cycle = data?.cycles.find((c) => c.id === picked) ?? data?.cycles.find((c) => c.active) ?? data?.cycles[0];
@@ -196,21 +197,23 @@ export default function AbrechnungPage() {
                 </div>
               </div>
               <details className="border-t pt-3 text-sm">
-                <summary className="flex cursor-pointer items-center gap-2 font-medium"><ListChecks className="size-4 text-muted-foreground" aria-hidden />Besuche anzeigen und auswählen</summary>
+                <summary className="flex cursor-pointer items-center gap-2 font-medium"><ListChecks className="size-4 text-muted-foreground" aria-hidden />Besuche anzeigen</summary>
                 <div className="mt-2 grid gap-2">
-                  <Label className="flex items-center gap-2 font-normal">
-                    <Checkbox
-                      checked={picks.length === selected.length}
-                      indeterminate={picks.length > 0 && picks.length < selected.length}
-                      onCheckedChange={(c) => setChecked(c ? selected.map((v) => v.id) : [])}
-                    />
-                    Alle auswählen
-                  </Label>
+                  {paidMode && (
+                    <Label className="flex items-center gap-2 font-normal">
+                      <Checkbox
+                        checked={picks.length === selected.length}
+                        indeterminate={picks.length > 0 && picks.length < selected.length}
+                        onCheckedChange={(c) => setChecked(c ? selected.map((v) => v.id) : [])}
+                      />
+                      Alle auswählen
+                    </Label>
+                  )}
                   <ul className="grid gap-0.5">
                     {selected.map((v) => (
                       <li key={v.id}>
                         <Label className="flex items-start gap-3 rounded-md px-2 py-1.5 font-normal hover:bg-muted/50">
-                          <Checkbox className="mt-0.5 shrink-0" checked={picks.includes(v.id)} onCheckedChange={(c) => setChecked(picks.filter((id) => id !== v.id).concat(c ? [v.id] : []))} />
+                          {paidMode && <Checkbox className="mt-0.5 shrink-0" checked={picks.includes(v.id)} onCheckedChange={(c) => setChecked(picks.filter((id) => id !== v.id).concat(c ? [v.id] : []))} />}
                           <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center">
                             <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
                             {v.studentId && names.get(v.studentId) && <span className="flex items-center gap-1.5"><User className="size-3.5 text-muted-foreground" aria-hidden />{names.get(v.studentId)}</span>}
@@ -222,9 +225,18 @@ export default function AbrechnungPage() {
                     ))}
                   </ul>
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="secondary" disabled={picks.length === 0} onClick={markPaid}>
-                      <BadgeCheck className="size-4" aria-hidden />Bereits bezahlt{picks.length > 0 && ` (${picks.length})`}
-                    </Button>
+                    {paidMode ? (
+                      <>
+                        <Button size="sm" variant="secondary" disabled={picks.length === 0} onClick={async () => { await markPaid(); setPaidMode(false); }}>
+                          <BadgeCheck className="size-4" aria-hidden />Als bezahlt markieren{picks.length > 0 && ` (${picks.length})`}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => { setPaidMode(false); setChecked([]); }}>Abbrechen</Button>
+                      </>
+                    ) : (
+                      <Button size="sm" variant="ghost" onClick={() => setPaidMode(true)}>
+                        <BadgeCheck className="size-4" aria-hidden />Bereits bezahlte markieren
+                      </Button>
+                    )}
                   </div>
                 </div>
               </details>
