@@ -145,7 +145,7 @@ export default function AbrechnungPage() {
     const ids = picks;
     setChecked([]);
     await setPaid(ids, todayISO());
-    toast.success(`${ids.length} ${ids.length === 1 ? "Besuch" : "Besuche"} als bezahlt markiert.`, { action: { label: "Rückgängig", onClick: () => setPaid(ids, undefined) } });
+    toast.success(`${ids.length} ${ids.length === 1 ? "Besuch" : "Besuche"} als bereits abgerechnet markiert.`, { action: { label: "Rückgängig", onClick: () => setPaid(ids, undefined) } });
   }
 
   return (
@@ -228,13 +228,13 @@ export default function AbrechnungPage() {
                     {paidMode ? (
                       <>
                         <Button size="sm" variant="secondary" disabled={picks.length === 0} onClick={async () => { await markPaid(); setPaidMode(false); }}>
-                          <BadgeCheck className="size-4" aria-hidden />Als bezahlt markieren{picks.length > 0 && ` (${picks.length})`}
+                          <BadgeCheck className="size-4" aria-hidden />Als abgerechnet markieren{picks.length > 0 && ` (${picks.length})`}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => { setPaidMode(false); setChecked([]); }}>Abbrechen</Button>
                       </>
                     ) : (
                       <Button size="sm" variant="ghost" onClick={() => setPaidMode(true)}>
-                        <BadgeCheck className="size-4" aria-hidden />Bereits bezahlte markieren
+                        <BadgeCheck className="size-4" aria-hidden />Bereits abgerechnete markieren
                       </Button>
                     )}
                   </div>
@@ -270,14 +270,14 @@ export default function AbrechnungPage() {
       <div className="print:hidden grid gap-4">
         {settled.length > 0 && (
           <details className="rounded-lg border p-3 text-sm">
-            <summary className="flex cursor-pointer items-center gap-2 font-medium"><History className="size-4 text-muted-foreground" aria-hidden />Bereits abgerechnet / bezahlt ({settled.length})</summary>
+            <summary className="flex cursor-pointer items-center gap-2 font-medium"><History className="size-4 text-muted-foreground" aria-hidden />Bereits abgerechnet ({settled.length})</summary>
             <ul className="mt-2 grid gap-0.5">
               {settled.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md px-2 py-1 hover:bg-muted/50">
                   <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
                     <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
                     <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
-                    <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{v.paidAt ? `bezahlt am ${dateDE(v.paidAt)}` : `abgerechnet am ${dateDE(v.settledAt!)}`}</span>
+                    <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{v.paidAt ? `bereits abgerechnet am ${dateDE(v.paidAt)}` : `abgerechnet am ${dateDE(v.settledAt!)}`}</span>
                   </span>
                   <Button size="sm" variant="ghost" onClick={() => (v.paidAt ? setPaid([v.id], undefined) : setSettled([v.id], undefined))}><Undo2 className="size-4" aria-hidden />Rückgängig</Button>
                 </li>
