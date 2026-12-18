@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, Briefcase, CalendarDays, CalendarRange, CheckCheck, CircleCheck, FileSpreadsheet, History, Info, ListChecks, Plus, Printer, Receipt, Route, TriangleAlert, Undo2, User, Wallet } from "lucide-react";
+import { Ban, BadgeCheck, Briefcase, CalendarDays, CalendarRange, CheckCheck, CircleCheck, FileSpreadsheet, History, Info, ListChecks, Plus, Printer, Receipt, Route, TriangleAlert, Undo2, User, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { exportXlsx } from "@/lib/export/fillTemplate";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -21,7 +21,7 @@ import type { Address } from "@/lib/db/types";
 import { StepBank } from "@/components/wizard/StepBank";
 import { isBankComplete } from "@/lib/validation/schemas";
 import { getProfile } from "@/lib/db/profile";
-import { setPaid, setSettled, todayISO } from "@/lib/db/visits";
+import { setExcluded, setPaid, setSettled, todayISO } from "@/lib/db/visits";
 import { dateDE, money } from "@/lib/format";
 
 // 277 mm sheet plus a few px for table borders
@@ -62,10 +62,10 @@ export default function AbrechnungPage() {
       return p ? { ...a, label: p.name } : a;
     };
     return (data?.visits ?? [])
-      .filter((v) => v.cycleId === cycle?.id && isClaimed(v) && !v.settledAt && !v.paidAt)
+      .filter((v) => v.cycleId === cycle?.id && isClaimed(v) && !v.settledAt && !v.paidAt && !v.excluded)
       .map((v) => ({ ...v, departure: named(v.departure), destination: named(v.destination) }));
   }, [data, cycle]);
-  const settled = useMemo(() => (data?.visits ?? []).filter((v) => v.cycleId === cycle?.id && isClaimed(v) && (v.settledAt || v.paidAt)).sort((a, b) => a.date.localeCompare(b.date)), [data, cycle]);
+  const settled = useMemo(() => (data?.visits ?? []).filter((v) => v.cycleId === cycle?.id && isClaimed(v) && (v.settledAt || v.paidAt || v.excluded)).sort((a, b) => a.date.localeCompare(b.date)), [data, cycle]);
   const names = useMemo(() => new Map((data?.students ?? []).map((s) => [s.id, s.name])), [data]);
   const pages = useMemo(() => paginate(selected), [selected]);
   const missing = selected.filter((v) => !v.distanceKm);
@@ -136,6 +136,11 @@ export default function AbrechnungPage() {
     toast.success(`${ids.length} ${ids.length === 1 ? "Besuch" : "Besuche"} als abgerechnet markiert.`, { action: { label: "Rückgängig", onClick: () => setSettled(ids, undefined) } });
   }
 
+  async function exclude(id: string) {
+    await setExcluded([id], true);
+    toast.success("Besuch wird nicht abgerechnet.", { action: { label: "Rückgängig", onClick: () => setExcluded([id], false) } });
+  }
+
   async function markPaid(id: string) {
     await setPaid([id], todayISO());
     toast.success("Besuch als bereits abgerechnet markiert.", { action: { label: "Rückgängig", onClick: () => setPaid([id], undefined) } });
@@ -200,9 +205,14 @@ export default function AbrechnungPage() {
                         <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
                         <span className="flex items-center gap-1.5 tabular-nums text-muted-foreground sm:ml-auto"><Route className="size-3.5" aria-hidden />{v.distanceKm ?? 0} km</span>
                       </span>
-                      <Button size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground" aria-label={`Besuch vom ${dateDE(v.date)} als bereits abgerechnet markieren`} title="Bereits abgerechnet? Aus dieser Abrechnung nehmen" onClick={() => markPaid(v.id)}>
-                        <BadgeCheck className="size-4" aria-hidden />
-                      </Button>
+                      <div className="flex shrink-0">
+                        <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label={`Besuch vom ${dateDE(v.date)} als bereits abgerechnet markieren`} title="Bereits abgerechnet? Aus dieser Abrechnung nehmen" onClick={() => markPaid(v.id)}>
+                          <BadgeCheck className="size-4" aria-hidden />
+                        </Button>
+                        <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label={`Besuch vom ${dateDE(v.date)} nicht abrechnen`} title="Nicht abrechnen" onClick={() => exclude(v.id)}>
+                          <Ban className="size-4" aria-hidden />
+                        </Button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -237,16 +247,20 @@ export default function AbrechnungPage() {
       <div className="print:hidden grid gap-4">
         {settled.length > 0 && (
           <details className="rounded-lg border p-3 text-sm">
-            <summary className="flex cursor-pointer items-center gap-2 font-medium"><History className="size-4 text-muted-foreground" aria-hidden />Bereits abgerechnet ({settled.length})</summary>
+            <summary className="flex cursor-pointer items-center gap-2 font-medium"><History className="size-4 text-muted-foreground" aria-hidden />Abgerechnet / ausgenommen ({settled.length})</summary>
             <ul className="mt-2 grid gap-0.5">
               {settled.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md px-2 py-1 hover:bg-muted/50">
                   <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
                     <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
                     <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
-                    <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{v.paidAt ? `abgerechnet am ${dateDE(v.paidAt)}` : `abgerechnet am ${dateDE(v.settledAt!)}`}</span>
+                    {v.excluded ? (
+                      <span className="flex items-center gap-1.5 text-muted-foreground"><Ban className="size-3.5" aria-hidden />nicht abgerechnet</span>
+                    ) : (
+                      <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{`abgerechnet am ${dateDE((v.paidAt ?? v.settledAt)!)}`}</span>
+                    )}
                   </span>
-                  <Button size="sm" variant="ghost" onClick={() => (v.paidAt ? setPaid([v.id], undefined) : setSettled([v.id], undefined))}><Undo2 className="size-4" aria-hidden />Rückgängig</Button>
+                  <Button size="sm" variant="ghost" onClick={() => (v.excluded ? setExcluded([v.id], false) : v.paidAt ? setPaid([v.id], undefined) : setSettled([v.id], undefined))}><Undo2 className="size-4" aria-hidden />Rückgängig</Button>
                 </li>
               ))}
             </ul>

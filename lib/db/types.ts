@@ -102,6 +102,8 @@ export interface Visit {
   settledAt?: string;
   /** ISO date the user marked the visit as already settled elsewhere; such visits are left out of the sheet, like settled ones. */
   paidAt?: string;
+  /** The user takes this visit out of every reimbursement; like paidAt it is left out of the sheet and the deadlines. */
+  excluded?: boolean;
   /** Source-scoped event identity used to prevent importing the same calendar event twice. */
   calendarSourceEventKey?: string;
   /** Set when the times were extended from teaching time to departure/return; keeps the calculation from running twice and explains the times. */
