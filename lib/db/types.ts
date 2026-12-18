@@ -100,7 +100,7 @@ export interface Visit {
   otherCost?: number;
   /** ISO date the visit was handed in for reimbursement; settled visits are not claimed again. */
   settledAt?: string;
-  /** ISO date the user marked the visit as already paid; paid visits are left out of the sheet, like settled ones. */
+  /** ISO date the user marked the visit as already settled elsewhere; such visits are left out of the sheet, like settled ones. */
   paidAt?: string;
   /** Source-scoped event identity used to prevent importing the same calendar event twice. */
   calendarSourceEventKey?: string;
