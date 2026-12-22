@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeft, ArrowRight, BadgeCheck, Ban, CalendarDays, CalendarRange, ChevronRight, FileCheck2, FileOutput, FileSpreadsheet, Inbox, Info, LockKeyhole, MapPin, MoreHorizontal, Plus, Printer, Receipt, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Ban, CalendarDays, CalendarRange, ChevronDown, ChevronRight, FileCheck2, FileOutput, FileSpreadsheet, Inbox, Info, LockKeyhole, MapPin, MoreHorizontal, Plus, Printer, Receipt, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -69,6 +69,8 @@ function InvoiceWorkspace() {
   const [preview, setPreview] = useState(false);
   const [confirm, setConfirm] = useState<"complete" | "reopen" | "delete">();
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [visitActionsId, setVisitActionsId] = useState<string>();
+  const [invoiceDrawerOpen, setInvoiceDrawerOpen] = useState(false);
   const [bankAsk, setBankAsk] = useState<"print" | "xlsx">();
 
   if (!data) return <div className="h-40 animate-pulse rounded-lg bg-muted" aria-label="Lädt" />;
@@ -99,7 +101,6 @@ function InvoiceWorkspace() {
   const profile = invoice?.snapshot?.profile ?? data.profile;
   const printDate = invoice?.snapshot?.printDate ?? todayISO();
   const completed = !!invoice?.completedAt;
-  const detailOnMobile = !!params.get("invoice") || params.get("view") === "unassigned";
   const url = (item?: Invoice) => item ? `/abrechnung?invoice=${encodeURIComponent(item.id)}` : `/abrechnung?cycle=${encodeURIComponent(cycle.id)}&view=unassigned`;
 
   async function run(action: () => Promise<unknown>) {
@@ -112,6 +113,7 @@ function InvoiceWorkspace() {
   function navigate(href: string) {
     setPreview(false);
     setActionsOpen(false);
+    setInvoiceDrawerOpen(false);
     router.push(href);
   }
 
@@ -155,37 +157,88 @@ function InvoiceWorkspace() {
 
   function visitRow(v: Visit, mode: "invoice" | "available" | "unassigned" | "excluded") {
     const checked = mode === "invoice";
-    return (
-      <li key={v.id} className="flex items-start gap-3 border-b px-1 py-3.5 last:border-0 sm:items-center" data-invoice-visit={v.id}>
-        {(mode === "invoice" || mode === "available") && !completed && (
-          <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary sm:mt-0" disabled={busy}
-            aria-label={`${dateDE(v.date)} ${names[v.studentId ?? ""] ?? v.purpose} ${mode === "invoice" ? "in dieser Abrechnung" : "auswählen"}`}
-            checked={checked} onChange={() => run(() => assignVisits(invoice!.id, [v.id], mode === "available"))} />
-        )}
-        <div className="grid min-w-0 flex-1 gap-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-3">
+    const selectable = (mode === "invoice" || mode === "available") && !completed;
+    const visitName = names[v.studentId ?? ""] ?? v.purpose;
+    const content = (
+      <>
+        <span className="grid min-w-0 flex-1 gap-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-3">
           <span className="flex items-center gap-1.5 text-xs tabular-nums"><CalendarDays className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{dateDE(v.date)}{v.endDate && ` – ${dateDE(v.endDate)}`}</span>
-          <div className="min-w-0">
-            <Link className="font-medium hover:underline" href={`/zyklus?besuch=${encodeURIComponent(v.id)}`} title="Besuch im Durchgang anzeigen"
-              onNavigate={(event) => {
-                event.preventDefault();
-                if (busy) return;
-                run(async () => {
-                  if (!data!.cycles.find((c) => c.id === v.cycleId)?.active) await setActiveCycle(v.cycleId);
-                  navigate(`/zyklus?besuch=${encodeURIComponent(v.id)}`);
-                });
-              }}>{names[v.studentId ?? ""] ?? v.purpose}</Link>
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
+          <span className="min-w-0">
+            <span className="font-medium">{visitName}</span>
+            <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
               <MapPin className="size-3 shrink-0" aria-hidden /><span className="truncate">Ab {departure(v)}</span><span className="shrink-0">· {v.distanceKm ?? "?"} km</span>
-            </p>
-          </div>
-        </div>
+            </span>
+          </span>
+        </span>
         <span className="whitespace-nowrap text-sm font-medium tabular-nums">{money(totals([rowCalc(v)]).payout)} €</span>
-        {(mode === "available" || mode === "unassigned") && (
+      </>
+    );
+    function showVisit() {
+      setVisitActionsId(undefined);
+      if (busy) return;
+      return run(async () => {
+        if (!data!.cycles.find((c) => c.id === v.cycleId)?.active) await setActiveCycle(v.cycleId);
+        navigate(`/zyklus?besuch=${encodeURIComponent(v.id)}`);
+      });
+    }
+    return (
+      <li key={v.id} className="flex items-center gap-1 border-b last:border-0" data-invoice-visit={v.id}>
+        {selectable ? (
+          <label className={cn("flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md px-1 py-3.5 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-primary", busy && "cursor-wait opacity-60")}>
+            <input type="checkbox" className="size-4 shrink-0 accent-primary" disabled={busy}
+              aria-label={`${dateDE(v.date)} ${visitName} ${checked ? "in dieser Abrechnung" : "auswählen"}`}
+              checked={checked} onChange={() => run(() => assignVisits(invoice!.id, [v.id], mode === "available"))} />
+            {content}
+          </label>
+        ) : (
+          <Link className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-3.5 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary" href={`/zyklus?besuch=${encodeURIComponent(v.id)}`} title="Besuch im Durchgang anzeigen"
+            onNavigate={(event) => { event.preventDefault(); showVisit(); }}>{content}</Link>
+        )}
+        {selectable && (
+          <Popover open={visitActionsId === v.id} onOpenChange={(open) => setVisitActionsId(open ? v.id : undefined)}>
+            <PopoverTrigger render={<Button variant="ghost" size="icon" className="size-11 shrink-0" disabled={busy} aria-label={`Aktionen für Besuch vom ${dateDE(v.date)} bei ${visitName}`} />}>
+              <MoreHorizontal className="size-4" aria-hidden />
+            </PopoverTrigger>
+            <PopoverContent align="end" className="grid w-64 gap-1 p-1">
+              <Button variant="ghost" className="min-h-11 justify-start" onClick={showVisit}>Im Durchgang anzeigen</Button>
+              {mode === "available" && <Button variant="ghost" className="min-h-11 justify-start" onClick={() => { setVisitActionsId(undefined); run(() => setExcluded([v.id], true)); }}><Ban className="size-4" aria-hidden />Nicht abrechnen</Button>}
+            </PopoverContent>
+          </Popover>
+        )}
+        {mode === "unassigned" && (
           <Button size="icon-sm" variant="ghost" title="Diesen Besuch grundsätzlich nicht abrechnen" aria-label={`Besuch vom ${dateDE(v.date)} nicht abrechnen`} disabled={busy}
             onClick={() => run(() => setExcluded([v.id], true))}><Ban className="size-4 text-muted-foreground" aria-hidden /></Button>
         )}
         {mode === "excluded" && <Button size="icon-sm" variant="ghost" title="Wieder abrechenbar machen" aria-label={`Besuch vom ${dateDE(v.date)} wieder abrechenbar machen`} disabled={busy} onClick={() => run(() => setExcluded([v.id], false))}><RotateCcw className="size-4" aria-hidden /></Button>}
       </li>
+    );
+  }
+
+  function invoiceNavigation() {
+    return (
+      <>
+        <Button className="mb-4 w-full justify-start" disabled={busy} onClick={() => newInvoice()}><Plus className="size-4" aria-hidden />Neue Abrechnung</Button>
+        <div className="mb-6">
+          {invoices.map((item) => {
+            const rows = visitsOf(item);
+            const itemPages = item.snapshot?.pages ?? paginate(rows);
+            return (
+              <div key={item.id} data-invoice-card={item.id} className={cn("mb-2 rounded-lg border border-transparent", invoice?.id === item.id && "border-primary/20 bg-primary/5")}>
+                <Link href={url(item)} onClick={() => { setPreview(false); setInvoiceDrawerOpen(false); }} aria-current={invoice?.id === item.id ? "page" : undefined} className="block rounded-lg p-3 hover:bg-muted/50">
+                  <span className="flex items-center justify-between gap-2 text-sm font-semibold">{invoiceTitle(item)}<ChevronRight className="size-4 text-muted-foreground" aria-hidden /></span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{periodOf(rows)}</span>
+                  <span className="mt-3 flex justify-between gap-2 text-xs"><span className="text-muted-foreground">{rows.length} Besuche</span><strong className="tabular-nums">{money(itemPages.reduce((a, p) => a + p.totals.payout, 0))} €</strong></span>
+                  <Badge variant="outline" className={cn("mt-3 rounded-full", item.completedAt ? "border-success/30 bg-success/5 text-success" : "bg-muted/50 text-muted-foreground")}>{item.completedAt ? <><BadgeCheck className="size-3.5" aria-hidden />Abgegeben</> : "Entwurf"}</Badge>
+                </Link>
+              </div>
+            );
+          })}
+        </div>
+        <Link href={url()} onClick={() => setInvoiceDrawerOpen(false)} aria-current={unassignedView ? "page" : undefined} className={cn("flex min-h-11 items-center gap-2 border-t px-2 pt-5 text-sm font-medium hover:text-primary", unassignedView && "text-primary")}>
+          <Inbox className="size-4 shrink-0" aria-hidden /><span>Noch nicht zugeordnet</span><Badge variant="secondary" className="ml-auto">{available.length}</Badge>
+        </Link>
+        <p className="px-2 pt-2 text-xs leading-relaxed text-muted-foreground">Durchgeführte Besuche ohne Abrechnung.</p>
+      </>
     );
   }
 
@@ -214,69 +267,51 @@ function InvoiceWorkspace() {
         </section>
       ) : (
       <div className="min-w-0 overflow-hidden rounded-xl border bg-card print:hidden lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside aria-label="Abrechnungen" className={cn("border-r bg-muted/15 p-4", detailOnMobile && "hidden lg:block")}>
-          <div className="mb-6 grid gap-4">
-            <h2 className="text-sm font-semibold">Meine Abrechnungen</h2>
-            <Button className="w-full justify-start" disabled={busy} onClick={() => newInvoice()}><Plus className="size-4" aria-hidden />Neue Abrechnung</Button>
-          </div>
-          <div className="mb-6">
-            {invoices.map((item) => {
-              const rows = visitsOf(item);
-              const itemPages = item.snapshot?.pages ?? paginate(rows);
-              return (
-                <div key={item.id} data-invoice-card={item.id} className={cn("mb-2 rounded-lg border border-transparent", invoice?.id === item.id && "border-primary/20 bg-primary/5")}>
-                  <Link href={url(item)} onClick={() => setPreview(false)} aria-current={invoice?.id === item.id ? "page" : undefined} className="block rounded-lg p-3 hover:bg-muted/50">
-                    <span className="flex items-center justify-between gap-2 text-sm font-semibold">{invoiceTitle(item)}<ChevronRight className="size-4 text-muted-foreground" aria-hidden /></span>
-                    <span className="mt-1 block text-xs text-muted-foreground">{periodOf(rows)}</span>
-                    <span className="mt-3 flex justify-between gap-2 text-xs"><span className="text-muted-foreground">{rows.length} Besuche</span><strong className="tabular-nums">{money(itemPages.reduce((a, p) => a + p.totals.payout, 0))} €</strong></span>
-                    <Badge variant="outline" className={cn("mt-3 rounded-full", item.completedAt ? "border-success/30 bg-success/5 text-success" : "bg-muted/50 text-muted-foreground")}>{item.completedAt ? <><BadgeCheck className="size-3.5" aria-hidden />Abgegeben</> : "Entwurf"}</Badge>
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
-          <Link href={url()} className={cn("flex items-center gap-2 border-t px-2 pt-5 text-sm font-medium hover:text-primary", unassignedView && "text-primary")}>
-            <Inbox className="size-4 shrink-0" aria-hidden /><span>Noch nicht zugeordnet</span><Badge variant="secondary" className="ml-auto">{available.length}</Badge>
-          </Link>
-          <p className="px-2 pt-2 text-xs leading-relaxed text-muted-foreground">Durchgeführte Besuche ohne Abrechnung.</p>
+        <aside aria-label="Abrechnungen" className="hidden border-r bg-muted/15 p-4 lg:block">
+          <h2 className="mb-4 text-sm font-semibold">Meine Abrechnungen</h2>
+          {invoiceNavigation()}
         </aside>
-        <section className={cn("min-w-0 p-4 sm:p-6", !detailOnMobile && "hidden lg:block")}>
-          <Button variant="ghost" size="sm" className="mb-4 -ml-2 lg:hidden" onClick={() => navigate(`/abrechnung?cycle=${encodeURIComponent(cycle.id)}`)}><ArrowLeft className="size-4" aria-hidden />Alle Abrechnungen</Button>
+        <section className="min-w-0 p-4 sm:p-6">
+          <Button variant="outline" className="mb-5 min-h-12 w-full justify-between px-3 lg:hidden" onClick={() => setInvoiceDrawerOpen(true)} aria-label={`Abrechnung auswählen: ${invoice ? `${invoiceTitle(invoice)}, ${completed ? "Abgegeben" : "Entwurf"}` : "Noch nicht zugeordnet"}`}>
+            <span className="truncate">{invoice ? `${invoiceTitle(invoice)} · ${completed ? "Abgegeben" : "Entwurf"}` : "Noch nicht zugeordnet"}</span><ChevronDown className="size-4 shrink-0" aria-hidden />
+          </Button>
           {invoice ? (
             <>
-              <div className="mb-5 text-xs text-muted-foreground">{cycle.name} / {invoiceTitle(invoice)}</div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xl font-semibold">{invoiceTitle(invoice)}</h2>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className={cn("rounded-full", completed ? "border-success/30 bg-success/5 text-success" : "border-primary/20 text-primary")}>{completed ? <><BadgeCheck className="size-3.5" aria-hidden />Abgegeben</> : "Entwurf"}</Badge>
-                  <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
-                    <PopoverTrigger render={<Button variant="ghost" size="icon-sm" disabled={busy} aria-label={`Aktionen für ${invoiceTitle(invoice)}`} title="Abgeben, wieder öffnen oder löschen" />}>
-                      <MoreHorizontal className="size-4" aria-hidden />
-                    </PopoverTrigger>
-                    <PopoverContent align="end" className="grid w-64 gap-1 p-1">
-                      {completed ? (
-                        <Button variant="ghost" className="justify-start" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm("reopen"); }}><RotateCcw className="size-4" aria-hidden />Wieder öffnen</Button>
-                      ) : (
-                        <>
-                          <Button variant="ghost" className="justify-start" disabled={busy || !selected.length || !!missing.length} onClick={() => { setActionsOpen(false); setConfirm("complete"); }}><BadgeCheck className="size-4" aria-hidden />Als abgegeben markieren</Button>
-                          <p className="px-3 pb-2 text-xs text-muted-foreground">Erst nach dem Einreichen bestätigen.</p>
-                          <Button variant="ghost" className="justify-start border-t text-destructive" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm("delete"); }}><Trash2 className="size-4" aria-hidden />Entwurf löschen</Button>
-                        </>
-                      )}
-                    </PopoverContent>
-                  </Popover>
+              <div className="rounded-lg border bg-muted/20 p-4 sm:p-5">
+                <p className="mb-2 text-xs text-muted-foreground">{cycle.name}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-2xl font-semibold">{invoiceTitle(invoice)}</h2>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className={cn("rounded-full", completed ? "border-success/30 bg-success/5 text-success" : "border-primary/20 text-primary")}>{completed ? <><BadgeCheck className="size-3.5" aria-hidden />Abgegeben</> : "Entwurf"}</Badge>
+                    <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
+                      <PopoverTrigger render={<Button variant="ghost" size="icon-sm" disabled={busy} aria-label={`Aktionen für ${invoiceTitle(invoice)}`} title="Abgeben, wieder öffnen oder löschen" />}>
+                        <MoreHorizontal className="size-4" aria-hidden />
+                      </PopoverTrigger>
+                      <PopoverContent align="end" className="grid w-64 gap-1 p-1">
+                        {completed ? (
+                          <Button variant="ghost" className="justify-start" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm("reopen"); }}><RotateCcw className="size-4" aria-hidden />Wieder öffnen</Button>
+                        ) : (
+                          <>
+                            <Button variant="ghost" className="justify-start" disabled={busy || !selected.length || !!missing.length} onClick={() => { setActionsOpen(false); setConfirm("complete"); }}><BadgeCheck className="size-4" aria-hidden />Als abgegeben markieren</Button>
+                            <p className="px-3 pb-2 text-xs text-muted-foreground">Erst nach dem Einreichen bestätigen.</p>
+                            <Button variant="ghost" className="justify-start border-t text-destructive" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm("delete"); }}><Trash2 className="size-4" aria-hidden />Entwurf löschen</Button>
+                          </>
+                        )}
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">{periodOf(selected)}</p>
+                {invoice.legacy && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Aus bisherigen Einzelmarkierungen übernommen, nach Abrechnungsdatum gruppiert. Die ursprüngliche Zusammenstellung ist nicht bekannt.</p>}
+                <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t pt-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Auszahlungsbetrag</p>
+                    <p className="mt-1 text-3xl font-semibold tabular-nums">{money(sum)} <span className="text-xl font-normal text-muted-foreground">€</span></p>
+                    <p className="mt-2 text-xs text-muted-foreground">{selected.length} Besuche · {km} km · {pages.length} {pages.length === 1 ? "Blattseite" : "Blattseiten"}</p>
+                  </div>
                 </div>
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">{periodOf(selected)}</p>
-              {invoice.legacy && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Aus bisherigen Einzelmarkierungen übernommen, nach Abrechnungsdatum gruppiert. Die ursprüngliche Zusammenstellung ist nicht bekannt.</p>}
-              <div className="my-6 flex flex-wrap items-end justify-between gap-4 border-b pb-6">
-                <div>
-                  <p className="text-xs text-muted-foreground">Auszahlungsbetrag</p>
-                  <p className="mt-1 text-3xl font-semibold tabular-nums">{money(sum)} <span className="text-xl font-normal text-muted-foreground">€</span></p>
-                  <p className="mt-2 text-xs text-muted-foreground">{selected.length} Besuche · {km} km · {pages.length} {pages.length === 1 ? "Blattseite" : "Blattseiten"}</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">Besuche in dieser Abrechnung</h3>
                 {!completed && selected.length > 0 && <Button size="xs" variant="ghost" disabled={busy} onClick={() => run(() => assignVisits(invoice.id, selected.map((v) => v.id), false))}>Alle abwählen</Button>}
               </div>
@@ -320,6 +355,15 @@ function InvoiceWorkspace() {
         </section>
       </div>
       ))}
+      <Dialog open={invoiceDrawerOpen && !preview && invoices.length > 0} onOpenChange={setInvoiceDrawerOpen}>
+        <DialogContent className="!top-auto !bottom-0 !left-0 !max-h-[85dvh] !max-w-none !translate-x-0 !translate-y-0 !rounded-b-none rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
+          <DialogHeader>
+            <DialogTitle>Meine Abrechnungen</DialogTitle>
+            <DialogDescription>Abrechnung auswählen oder einen neuen Entwurf anlegen.</DialogDescription>
+          </DialogHeader>
+          {invoiceNavigation()}
+        </DialogContent>
+      </Dialog>
       {invoice && profile && pages.length > 0 && (
         <section className={cn("min-w-0", !preview && "hidden print:block")} aria-label="Druckvorschau">
           <div className="mb-5 grid gap-4 rounded-xl border bg-card p-4 print:hidden sm:p-5">

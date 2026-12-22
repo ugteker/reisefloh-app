@@ -78,8 +78,8 @@ const guides = [
     icon: ClipboardList,
     steps: [
       "Öffnen Sie „Abrechnung“ und wählen Sie gegebenenfalls den gewünschten Durchgang.",
-      "Starten Sie über „Erste Abrechnung anlegen“. Weitere Entwürfe legen Sie mit „Neue Abrechnung“ in der Seitenleiste an. Dort stehen Entwürfe vor abgegebenen Abrechnungen, jeweils die neuesten zuerst. Statusanzeigen kennzeichnen jeden Eintrag. Es werden keine Besuche automatisch zugeordnet.",
-      "Wählen Sie unter „Besuche hinzufügen“ direkt im Entwurf die durchgeführten Besuche aus. Die Zuordnung wird sofort gespeichert. Jeder Besuch kann nur zu einer Abrechnung gehören; Abwählen entfernt nur die Zuordnung. Ein Klick auf den Namen beim Besuch öffnet und markiert ihn im Durchgang.",
+      "Starten Sie über „Erste Abrechnung anlegen“. Weitere Entwürfe legen Sie mit „Neue Abrechnung“ in der Seitenleiste an. Auf dem Handy öffnen Sie die Liste über die Auswahl oberhalb der Abrechnung. Dort stehen Entwürfe vor abgegebenen Abrechnungen, jeweils die neuesten zuerst. Statusanzeigen kennzeichnen jeden Eintrag. Es werden keine Besuche automatisch zugeordnet.",
+      "Tippen Sie unter „Besuche hinzufügen“ auf eine Besuchszeile, um sie dem Entwurf zuzuordnen. Erneutes Antippen entfernt nur die Zuordnung. Die Änderung wird sofort gespeichert; jeder Besuch kann nur zu einer Abrechnung gehören. Über das Drei-Punkte-Menü beim Besuch wählen Sie „Im Durchgang anzeigen“. Bei abgegebenen Abrechnungen öffnet ein Klick auf die Besuchszeile den Besuch direkt.",
       "Wählen Sie „Abgeben“. Prüfen Sie das Formular und wählen Sie „Drucken / PDF“ oder „Excel herunterladen“. Der Export allein schließt die Abrechnung nicht ab.",
       "Nach dem Einreichen öffnen Sie das Aktionsmenü (drei Punkte) neben dem Status der Abrechnung und wählen „Als abgegeben markieren“. Die Abrechnung und ihre Besuche erhalten den Status „Abgegeben“. Der gespeicherte Stand bleibt über „Ausgeben“ verfügbar. Im Aktionsmenü können Sie die Abrechnung über „Wieder öffnen“ erneut bearbeiten.",
     ],
