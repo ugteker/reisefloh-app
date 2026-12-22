@@ -1,33 +1,37 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Ban, BadgeCheck, Briefcase, CalendarDays, CalendarRange, CheckCheck, CircleCheck, FileSpreadsheet, History, Info, ListChecks, Plus, Printer, Receipt, Route, TriangleAlert, Undo2, User, Wallet } from "lucide-react";
-import { toast } from "sonner";
-import { exportXlsx } from "@/lib/export/fillTemplate";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
+import { ArrowLeft, ArrowRight, BadgeCheck, Ban, CalendarDays, CalendarRange, ChevronRight, FileCheck2, FileOutput, FileSpreadsheet, Inbox, Info, LockKeyhole, MapPin, MoreHorizontal, Plus, Printer, Receipt, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet } from "@/components/sheet/Sheet";
-import { DeadlineBanner } from "@/components/cycle/DeadlineBanner";
-import { CostDashboard } from "@/components/cycle/CycleDashboard";
-import { paginate } from "@/lib/calc/paginate";
-import { isClaimed } from "@/lib/calc/calc";
-import { db } from "@/lib/db/db";
-import type { Address } from "@/lib/db/types";
 import { StepBank } from "@/components/wizard/StepBank";
-import { isBankComplete } from "@/lib/validation/schemas";
+import { DeadlineBanner } from "@/components/cycle/DeadlineBanner";
+import { db } from "@/lib/db/db";
+import { setActiveCycle } from "@/lib/db/cycle";
 import { getProfile } from "@/lib/db/profile";
-import { setExcluded, setPaid, setSettled, todayISO } from "@/lib/db/visits";
+import { assignVisits, availableForInvoice, completeInvoice, createInvoice, deleteInvoice, invoiceTitle, reopenInvoice } from "@/lib/db/invoices";
+import { namedVisits } from "@/lib/db/invoiceMigration";
+import { setExcluded, todayISO } from "@/lib/db/visits";
+import type { Invoice, Visit } from "@/lib/db/types";
+import { paginate } from "@/lib/calc/paginate";
+import { rowCalc, totals } from "@/lib/calc/calc";
+import { exportXlsx } from "@/lib/export/fillTemplate";
+import { addressKey } from "@/lib/distance/distance";
+import { isBankComplete } from "@/lib/validation/schemas";
 import { dateDE, money } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
-// 277 mm sheet plus a few px for table borders
 const SHEET_PX = (277 * 96) / 25.4 + 12;
 
-/** Shrinks the fixed-width sheet (277 mm) to the available width on screen; print keeps the real size. */
 function FitSheet({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -38,268 +42,327 @@ function FitSheet({ children }: { children: React.ReactNode }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  return (
-    <div ref={ref} className="min-w-0 overflow-x-auto print:overflow-visible">
-      <div className="sheet-fit" style={{ zoom }}>{children}</div>
-    </div>
-  );
+  return <div ref={ref} className="min-w-0 overflow-x-auto print:overflow-visible"><div className="sheet-fit" style={{ zoom }}>{children}</div></div>;
+}
+
+function periodOf(visits: Visit[]) {
+  const dates = visits.flatMap((v) => [v.date, v.endDate ?? v.date]).sort();
+  return dates.length ? `${dateDE(dates[0])} – ${dateDE(dates.at(-1)!)}` : "Noch keine Besuche";
 }
 
 export default function AbrechnungPage() {
-  const data = useLiveQuery(async () => {
-    const cycles = (await db.cycles.toArray()).sort((a, b) => b.startDate.localeCompare(a.startDate));
-    return { cycles, profile: await getProfile(), visits: await db.visits.toArray(), students: await db.students.toArray(), places: [...(await db.schools.toArray()), ...(await db.startLocations.toArray()).filter((l) => l.kind === "own-school")] };
-  }, []);
-  const [picked, setPicked] = useState<string>();
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [bankAsk, setBankAsk] = useState<"print" | "xlsx">();
-  const router = useRouter();
+  return <Suspense fallback={<p>Lädt …</p>}><InvoiceWorkspace /></Suspense>;
+}
 
-  const cycle = data?.cycles.find((c) => c.id === picked) ?? data?.cycles.find((c) => c.active) ?? data?.cycles[0];
-  const selected = useMemo(() => {
-    const named = (a: Address): Address => {
-      const p = data?.places.find((x) => x.address.street === a.street && x.address.postcode === a.postcode && x.address.city === a.city);
-      return p ? { ...a, label: p.name } : a;
-    };
-    return (data?.visits ?? [])
-      .filter((v) => v.cycleId === cycle?.id && isClaimed(v) && !v.settledAt && !v.paidAt && !v.excluded)
-      .map((v) => ({ ...v, departure: named(v.departure), destination: named(v.destination) }));
-  }, [data, cycle]);
-  const settled = useMemo(() => (data?.visits ?? []).filter((v) => v.cycleId === cycle?.id && isClaimed(v) && (v.settledAt || v.paidAt || v.excluded)).sort((a, b) => a.date.localeCompare(b.date)), [data, cycle]);
-  const names = useMemo(() => new Map((data?.students ?? []).map((s) => [s.id, s.name])), [data]);
-  const pages = useMemo(() => paginate(selected), [selected]);
-  const missing = selected.filter((v) => !v.distanceKm);
+function InvoiceWorkspace() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const data = useLiveQuery(async () => ({
+    cycles: (await db.cycles.toArray()).sort((a, b) => b.startDate.localeCompare(a.startDate)),
+    invoices: await db.invoices.toArray(),
+    visits: await db.visits.toArray(),
+    profile: await getProfile(),
+    students: await db.students.toArray(),
+    places: [...await db.schools.toArray(), ...await db.startLocations.toArray()],
+  }), []);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [confirm, setConfirm] = useState<"complete" | "reopen" | "delete">();
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [bankAsk, setBankAsk] = useState<"print" | "xlsx">();
+
+  if (!data) return <div className="h-40 animate-pulse rounded-lg bg-muted" aria-label="Lädt" />;
+  const requested = data.invoices.find((i) => i.id === params.get("invoice"));
+  const cycle = data.cycles.find((c) => c.id === requested?.cycleId)
+    ?? data.cycles.find((c) => c.id === params.get("cycle"))
+    ?? data.cycles.find((c) => c.active) ?? data.cycles[0];
+  if (!cycle) return (
+    <div className="grid justify-items-start gap-3 rounded-lg border border-dashed p-6">
+      <h1 className="flex items-center gap-2 text-xl font-semibold"><Receipt aria-hidden />Noch nichts abzurechnen</h1>
+      <p className="text-sm text-muted-foreground">Legen Sie zuerst einen Durchgang und Besuche an.</p>
+      <Button nativeButton={false} render={<Link href="/zyklus" />}>Zum Durchgang</Button>
+    </div>
+  );
+  const invoices = data.invoices.filter((i) => i.cycleId === cycle.id).sort((a, b) => Number(!!a.completedAt) - Number(!!b.completedAt) || b.number - a.number);
+  const unassignedView = params.get("view") === "unassigned" || invoices.length === 0;
+  const invoice = unassignedView ? undefined : requested ?? invoices.find((i) => !i.completedAt) ?? invoices[0];
+  const cycleVisits = data.visits.filter((v) => v.cycleId === cycle.id);
+  const available = cycleVisits.filter((v) => availableForInvoice(v)).sort((a, b) => a.date.localeCompare(b.date));
+  const excluded = cycleVisits.filter((v) => v.excluded && !v.invoiceId);
+  const visitsOf = (item: Invoice) => item.snapshot?.visits ?? namedVisits(cycleVisits.filter((v) => v.invoiceId === item.id), data.places);
+  const selected = invoice ? visitsOf(invoice).sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)) : [];
+  const pages = invoice?.snapshot?.pages ?? paginate(selected);
   const sum = pages.reduce((a, p) => a + p.totals.payout, 0);
   const km = pages.reduce((a, p) => a + p.totals.carKm + p.totals.twoWheelerKm, 0);
+  const missing = selected.filter((v) => !v.distanceKm);
+  const names = invoice?.snapshot?.names ?? Object.fromEntries(data.students.map((s) => [s.id, s.name]));
+  const profile = invoice?.snapshot?.profile ?? data.profile;
+  const printDate = invoice?.snapshot?.printDate ?? todayISO();
+  const completed = !!invoice?.completedAt;
+  const detailOnMobile = !!params.get("invoice") || params.get("view") === "unassigned";
+  const url = (item?: Invoice) => item ? `/abrechnung?invoice=${encodeURIComponent(item.id)}` : `/abrechnung?cycle=${encodeURIComponent(cycle.id)}&view=unassigned`;
 
-  if (data === undefined) return <div className="h-24 animate-pulse rounded-lg bg-muted" aria-label="Lädt" />;
-  if (!data.profile) {
-    return (
-      <p>
-        Noch keine Daten. <Link className="underline" href="/einrichtung">Einrichtung starten</Link>
-      </p>
-    );
-  }
-  if (!cycle)
-    return (
-      <div className="grid justify-items-center gap-3 rounded-lg border border-dashed p-10 text-center">
-        <Receipt className="size-8 text-muted-foreground" aria-hidden />
-        <h1 className="text-lg font-medium">Noch nichts abzurechnen</h1>
-        <p className="max-w-sm text-sm text-muted-foreground">Legen Sie zuerst Ihren Durchgang an und tragen Sie Besuche ein. Hier erscheint dann Ihre fertige Abrechnung.</p>
-        <Button nativeButton={false} render={<Link href="/zyklus" />}>Zum Durchgang</Button>
-      </div>
-    );
-
-  const dates = selected.flatMap((v) => [v.date, v.endDate ?? v.date]).sort();
-  const period = dates.length ? { from: dates[0], to: dates[dates.length - 1] } : undefined;
-
-  // Bank details may have been skipped during setup; ask for them once the sheet is issued
-  function needBank(kind: "print" | "xlsx") {
-    if (isBankComplete(data!.profile!)) return false;
-    setBankAsk(kind);
-    return true;
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    try { await action(); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Aktion fehlgeschlagen."); }
+    finally { setBusy(false); }
   }
 
-  function proceed(kind: "print" | "xlsx") {
-    setBankAsk(undefined);
-    // let the dialog close and the live profile refresh before printing
-    setTimeout(() => (kind === "print" ? printSheet(true) : downloadXlsx(true)), 150);
+  function navigate(href: string) {
+    setPreview(false);
+    setActionsOpen(false);
+    router.push(href);
   }
 
-  async function downloadXlsx(skipCheck = false) {
-    if (!skipCheck && needBank("xlsx")) return;
-    try {
-      const base = `Reisekosten_${cycle!.name}`.replace(/[^\p{L}\p{N}_-]+/gu, "_");
-      const { name, blob } = await exportXlsx((await getProfile()) ?? data!.profile!, pages, base);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      URL.revokeObjectURL(url);
-      setConfirmOpen(true);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Excel-Export fehlgeschlagen");
+  function openPreview() {
+    setActionsOpen(false);
+    setPreview(true);
+    window.scrollTo({ top: 0 });
+  }
+
+  async function newInvoice() {
+    await run(async () => {
+      const created = await createInvoice(cycle!.id);
+      navigate(url(created));
+    });
+  }
+
+  async function output(kind: "print" | "xlsx", skipBank = false) {
+    if (!profile || !invoice) return;
+    if (!completed && !skipBank && !isBankComplete(profile)) { setBankAsk(kind); return; }
+    if (kind === "print") {
+      window.print();
+      return;
     }
+    await run(async () => {
+      const currentProfile = completed ? profile : await getProfile();
+      const base = `${invoiceTitle(invoice)}_${cycle!.name}`.replace(/[^\p{L}\p{N}_-]+/gu, "_");
+      const file = await exportXlsx(currentProfile ?? profile, pages, base, undefined, printDate);
+      const blobUrl = URL.createObjectURL(file.blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = file.name;
+      a.click();
+      URL.revokeObjectURL(blobUrl);
+    });
   }
 
-  function printSheet(skipCheck = false) {
-    if (!skipCheck && needBank("print")) return;
-    window.print();
-    setConfirmOpen(true);
+  function departure(v: Visit) {
+    const place = data!.places.find((p) => v.departure.street && addressKey(p.address) === addressKey(v.departure));
+    return v.departure.label || place?.name || v.departure.street || "Startort unbekannt";
   }
 
-  async function markSettled() {
-    setConfirmOpen(false);
-    const ids = selected.map((v) => v.id);
-    await setSettled(ids, todayISO());
-    toast.success(`${ids.length} ${ids.length === 1 ? "Besuch" : "Besuche"} als abgerechnet markiert.`, { action: { label: "Rückgängig", onClick: () => setSettled(ids, undefined) } });
-  }
-
-  async function exclude(id: string) {
-    await setExcluded([id], true);
-    toast.success("Besuch wird nicht abgerechnet.", { action: { label: "Rückgängig", onClick: () => setExcluded([id], false) } });
-  }
-
-  async function markPaid(id: string) {
-    await setPaid([id], todayISO());
-    toast.success("Besuch als bereits abgerechnet markiert.", { action: { label: "Rückgängig", onClick: () => setPaid([id], undefined) } });
+  function visitRow(v: Visit, mode: "invoice" | "available" | "unassigned" | "excluded") {
+    const checked = mode === "invoice";
+    return (
+      <li key={v.id} className="flex items-start gap-3 border-b px-1 py-3.5 last:border-0 sm:items-center" data-invoice-visit={v.id}>
+        {(mode === "invoice" || mode === "available") && !completed && (
+          <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary sm:mt-0" disabled={busy}
+            aria-label={`${dateDE(v.date)} ${names[v.studentId ?? ""] ?? v.purpose} ${mode === "invoice" ? "in dieser Abrechnung" : "auswählen"}`}
+            checked={checked} onChange={() => run(() => assignVisits(invoice!.id, [v.id], mode === "available"))} />
+        )}
+        <div className="grid min-w-0 flex-1 gap-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-3">
+          <span className="flex items-center gap-1.5 text-xs tabular-nums"><CalendarDays className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{dateDE(v.date)}{v.endDate && ` – ${dateDE(v.endDate)}`}</span>
+          <div className="min-w-0">
+            <Link className="font-medium hover:underline" href={`/zyklus?besuch=${encodeURIComponent(v.id)}`} title="Besuch im Durchgang anzeigen"
+              onNavigate={(event) => {
+                event.preventDefault();
+                if (busy) return;
+                run(async () => {
+                  if (!data!.cycles.find((c) => c.id === v.cycleId)?.active) await setActiveCycle(v.cycleId);
+                  navigate(`/zyklus?besuch=${encodeURIComponent(v.id)}`);
+                });
+              }}>{names[v.studentId ?? ""] ?? v.purpose}</Link>
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
+              <MapPin className="size-3 shrink-0" aria-hidden /><span className="truncate">Ab {departure(v)}</span><span className="shrink-0">· {v.distanceKm ?? "?"} km</span>
+            </p>
+          </div>
+        </div>
+        <span className="whitespace-nowrap text-sm font-medium tabular-nums">{money(totals([rowCalc(v)]).payout)} €</span>
+        {(mode === "available" || mode === "unassigned") && (
+          <Button size="icon-sm" variant="ghost" title="Diesen Besuch grundsätzlich nicht abrechnen" aria-label={`Besuch vom ${dateDE(v.date)} nicht abrechnen`} disabled={busy}
+            onClick={() => run(() => setExcluded([v.id], true))}><Ban className="size-4 text-muted-foreground" aria-hidden /></Button>
+        )}
+        {mode === "excluded" && <Button size="icon-sm" variant="ghost" title="Wieder abrechenbar machen" aria-label={`Besuch vom ${dateDE(v.date)} wieder abrechenbar machen`} disabled={busy} onClick={() => run(() => setExcluded([v.id], false))}><RotateCcw className="size-4" aria-hidden /></Button>}
+      </li>
+    );
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="print:hidden grid gap-4">
+    <div className="grid min-w-0 gap-5">
+      <div className="grid gap-4 print:hidden sm:flex sm:items-center sm:justify-between">
         <h1 className="flex items-center gap-2 text-2xl font-semibold"><Receipt className="size-6" aria-hidden />Abrechnung</h1>
-        {data.cycles.length > 1 ? (
-          <Select items={data.cycles.map((c) => ({ value: c.id, label: c.name }))} value={cycle.id} onValueChange={(v) => { setPicked(v as string); }}>
-            <SelectTrigger aria-label="Durchgang" className="w-full sm:w-64">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {data.cycles.map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : (
-          <p className="flex items-center gap-2 text-base font-medium"><CalendarRange className="size-5 text-muted-foreground" aria-hidden />{cycle.name}</p>
-        )}
-        <DeadlineBanner cycleId={cycle.id} />
-        <CostDashboard cycle={cycle} />
-        {selected.length === 0 ? (
-          <div className="grid justify-items-start gap-2 rounded-lg border border-dashed p-6 text-sm">
-            <p className="flex items-center gap-2 font-medium"><CircleCheck className="size-4 text-muted-foreground" aria-hidden />{settled.length ? `Alles abgerechnet in „${cycle.name}“.` : `Noch keine durchgeführten Besuche in „${cycle.name}“.`}</p>
-            <p className="text-muted-foreground">Geplante Besuche zählen, sobald ihr Termin vorbei ist.</p>
-            <Button size="sm" nativeButton={false} render={<Link href="/zyklus" />}><Plus className="size-4" aria-hidden />Besuche eintragen</Button>
+        <Select items={data.cycles.map((c) => ({ value: c.id, label: c.name }))} value={cycle.id}
+          onValueChange={(v) => navigate(`/abrechnung?cycle=${encodeURIComponent(v as string)}`)}>
+          <SelectTrigger aria-label="Durchgang" className="w-full sm:w-64"><CalendarRange className="size-4 text-muted-foreground" aria-hidden /><SelectValue /></SelectTrigger>
+          <SelectContent>{data.cycles.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+      {!preview && <div className="print:hidden"><DeadlineBanner cycleId={cycle.id} /></div>}
+      {!preview && (!invoices.length ? (
+        <section className="grid justify-items-center gap-5 rounded-xl border bg-card px-6 py-14 text-center print:hidden sm:py-20" aria-label="Erste Abrechnung">
+          <span className="grid size-14 place-items-center rounded-xl bg-primary/5 text-primary"><Receipt className="size-7" aria-hidden /></span>
+          <div className="grid max-w-md gap-3">
+            <h2 className="text-2xl font-semibold">Reisekosten abrechnen</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">{available.length
+              ? `${available.length} ${available.length === 1 ? "durchgeführter Besuch ist bereit" : "durchgeführte Besuche sind bereit"}. Erstellen Sie einen Entwurf und wählen Sie die Besuche aus, die Sie abrechnen möchten.`
+              : "Erstellen Sie Ihren ersten Entwurf. Durchgeführte Besuche können Sie anschließend direkt zuordnen."}</p>
           </div>
-        ) : (
-          <>
-            <section aria-label="Zusammenfassung" className="grid gap-3 rounded-lg border bg-card p-4">
-              <h2 className="flex items-center gap-2 text-lg font-semibold"><Receipt className="size-5 text-muted-foreground" aria-hidden />Diese Abrechnung</h2>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="grid gap-0.5">
-                  <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
-                    <Route className="size-3.5" aria-hidden />
-                    {selected.length} {selected.length === 1 ? "Besuch" : "Besuche"} · {km} km
-                    {period && ` · ${dateDE(period.from)} – ${dateDE(period.to)}`}
-                  </p>
-                  <p className="flex items-center gap-2 text-xl font-semibold"><Wallet className="size-5 text-muted-foreground" aria-hidden />{money(sum)} € <span className="text-sm font-normal text-muted-foreground">Auszahlungsbetrag</span></p>
+          <Button size="lg" disabled={busy} onClick={() => newInvoice()}><Plus className="size-4" aria-hidden />Erste Abrechnung anlegen</Button>
+          <p className="text-xs text-muted-foreground">Es werden noch keine Besuche automatisch zugeordnet.</p>
+        </section>
+      ) : (
+      <div className="min-w-0 overflow-hidden rounded-xl border bg-card print:hidden lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside aria-label="Abrechnungen" className={cn("border-r bg-muted/15 p-4", detailOnMobile && "hidden lg:block")}>
+          <div className="mb-6 grid gap-4">
+            <h2 className="text-sm font-semibold">Meine Abrechnungen</h2>
+            <Button className="w-full justify-start" disabled={busy} onClick={() => newInvoice()}><Plus className="size-4" aria-hidden />Neue Abrechnung</Button>
+          </div>
+          <div className="mb-6">
+            {invoices.map((item) => {
+              const rows = visitsOf(item);
+              const itemPages = item.snapshot?.pages ?? paginate(rows);
+              return (
+                <div key={item.id} data-invoice-card={item.id} className={cn("mb-2 rounded-lg border border-transparent", invoice?.id === item.id && "border-primary/20 bg-primary/5")}>
+                  <Link href={url(item)} onClick={() => setPreview(false)} aria-current={invoice?.id === item.id ? "page" : undefined} className="block rounded-lg p-3 hover:bg-muted/50">
+                    <span className="flex items-center justify-between gap-2 text-sm font-semibold">{invoiceTitle(item)}<ChevronRight className="size-4 text-muted-foreground" aria-hidden /></span>
+                    <span className="mt-1 block text-xs text-muted-foreground">{periodOf(rows)}</span>
+                    <span className="mt-3 flex justify-between gap-2 text-xs"><span className="text-muted-foreground">{rows.length} Besuche</span><strong className="tabular-nums">{money(itemPages.reduce((a, p) => a + p.totals.payout, 0))} €</strong></span>
+                    <Badge variant="outline" className={cn("mt-3 rounded-full", item.completedAt ? "border-success/30 bg-success/5 text-success" : "bg-muted/50 text-muted-foreground")}>{item.completedAt ? <><BadgeCheck className="size-3.5" aria-hidden />Abgegeben</> : "Entwurf"}</Badge>
+                  </Link>
                 </div>
-                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                  <Button className="flex-1 sm:flex-none" disabled={missing.length > 0} onClick={() => downloadXlsx()}>
-                    <FileSpreadsheet className="size-4" aria-hidden />Excel
-                  </Button>
-                  <Button className="flex-1 sm:flex-none" variant="outline" disabled={missing.length > 0} onClick={() => printSheet()}>
-                    <Printer className="size-4" aria-hidden />Drucken
-                  </Button>
+              );
+            })}
+          </div>
+          <Link href={url()} className={cn("flex items-center gap-2 border-t px-2 pt-5 text-sm font-medium hover:text-primary", unassignedView && "text-primary")}>
+            <Inbox className="size-4 shrink-0" aria-hidden /><span>Noch nicht zugeordnet</span><Badge variant="secondary" className="ml-auto">{available.length}</Badge>
+          </Link>
+          <p className="px-2 pt-2 text-xs leading-relaxed text-muted-foreground">Durchgeführte Besuche ohne Abrechnung.</p>
+        </aside>
+        <section className={cn("min-w-0 p-4 sm:p-6", !detailOnMobile && "hidden lg:block")}>
+          <Button variant="ghost" size="sm" className="mb-4 -ml-2 lg:hidden" onClick={() => navigate(`/abrechnung?cycle=${encodeURIComponent(cycle.id)}`)}><ArrowLeft className="size-4" aria-hidden />Alle Abrechnungen</Button>
+          {invoice ? (
+            <>
+              <div className="mb-5 text-xs text-muted-foreground">{cycle.name} / {invoiceTitle(invoice)}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xl font-semibold">{invoiceTitle(invoice)}</h2>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className={cn("rounded-full", completed ? "border-success/30 bg-success/5 text-success" : "border-primary/20 text-primary")}>{completed ? <><BadgeCheck className="size-3.5" aria-hidden />Abgegeben</> : "Entwurf"}</Badge>
+                  <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
+                    <PopoverTrigger render={<Button variant="ghost" size="icon-sm" disabled={busy} aria-label={`Aktionen für ${invoiceTitle(invoice)}`} title="Abgeben, wieder öffnen oder löschen" />}>
+                      <MoreHorizontal className="size-4" aria-hidden />
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="grid w-64 gap-1 p-1">
+                      {completed ? (
+                        <Button variant="ghost" className="justify-start" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm("reopen"); }}><RotateCcw className="size-4" aria-hidden />Wieder öffnen</Button>
+                      ) : (
+                        <>
+                          <Button variant="ghost" className="justify-start" disabled={busy || !selected.length || !!missing.length} onClick={() => { setActionsOpen(false); setConfirm("complete"); }}><BadgeCheck className="size-4" aria-hidden />Als abgegeben markieren</Button>
+                          <p className="px-3 pb-2 text-xs text-muted-foreground">Erst nach dem Einreichen bestätigen.</p>
+                          <Button variant="ghost" className="justify-start border-t text-destructive" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm("delete"); }}><Trash2 className="size-4" aria-hidden />Entwurf löschen</Button>
+                        </>
+                      )}
+                    </PopoverContent>
+                  </Popover>
                 </div>
               </div>
-              <details className="border-t pt-3 text-sm">
-                <summary className="flex cursor-pointer items-center gap-2 font-medium"><ListChecks className="size-4 text-muted-foreground" aria-hidden />Besuche anzeigen</summary>
-                <ul className="mt-2 grid gap-0.5">
-                  {selected.map((v) => (
-                    <li key={v.id} className="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-muted/50">
-                      <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center">
-                        <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}{v.endDate && ` – ${dateDE(v.endDate)}`}</span>
-                        {v.studentId && names.get(v.studentId) && <span className="flex items-center gap-1.5"><User className="size-3.5 text-muted-foreground" aria-hidden />{names.get(v.studentId)}</span>}
-                        <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
-                        <span className="flex items-center gap-1.5 tabular-nums text-muted-foreground sm:ml-auto"><Route className="size-3.5" aria-hidden />{v.distanceKm ?? 0} km</span>
-                      </span>
-                      <div className="flex shrink-0">
-                        <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label={`Besuch vom ${dateDE(v.date)} als bereits abgerechnet markieren`} title="Bereits abgerechnet? Aus dieser Abrechnung nehmen" onClick={() => markPaid(v.id)}>
-                          <BadgeCheck className="size-4" aria-hidden />
-                        </Button>
-                        <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label={`Besuch vom ${dateDE(v.date)} nicht abrechnen`} title="Nicht abrechnen" onClick={() => exclude(v.id)}>
-                          <Ban className="size-4" aria-hidden />
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            </section>
-            {missing.length > 0 && (
-              <Alert variant="destructive">
-                <TriangleAlert aria-hidden />
-                <AlertTitle>Angaben fehlen</AlertTitle>
-                <AlertDescription>
-                  {missing.length} Besuch(e) ohne Kilometer.{" "}
-                  {missing.map((v) => (
-                    <Link key={v.id} className="mr-2 underline" href={`/besuche/${v.id}`}>{dateDE(v.date)}</Link>
-                  ))}
-                </AlertDescription>
-              </Alert>
-            )}
-          </>
-        )}
+              <p className="mt-2 text-xs text-muted-foreground">{periodOf(selected)}</p>
+              {invoice.legacy && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Aus bisherigen Einzelmarkierungen übernommen, nach Abrechnungsdatum gruppiert. Die ursprüngliche Zusammenstellung ist nicht bekannt.</p>}
+              <div className="my-6 flex flex-wrap items-end justify-between gap-4 border-b pb-6">
+                <div>
+                  <p className="text-xs text-muted-foreground">Auszahlungsbetrag</p>
+                  <p className="mt-1 text-3xl font-semibold tabular-nums">{money(sum)} <span className="text-xl font-normal text-muted-foreground">€</span></p>
+                  <p className="mt-2 text-xs text-muted-foreground">{selected.length} Besuche · {km} km · {pages.length} {pages.length === 1 ? "Blattseite" : "Blattseiten"}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Besuche in dieser Abrechnung</h3>
+                {!completed && selected.length > 0 && <Button size="xs" variant="ghost" disabled={busy} onClick={() => run(() => assignVisits(invoice.id, selected.map((v) => v.id), false))}>Alle abwählen</Button>}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">{completed ? `Abgegeben am ${dateDE(invoice.completedAt!)}. Gespeicherter Stand, schreibgeschützt.` : "Abwählen entfernt nur die Zuordnung. Der Besuch bleibt erhalten."}</p>
+              {selected.length ? <ul className="mt-3" aria-label="Besuche dieser Abrechnung">{selected.map((v) => visitRow(v, "invoice"))}</ul> : <p className="my-8 text-sm text-muted-foreground">Dieser Entwurf ist noch leer. Fügen Sie Besuche hinzu.</p>}
+              {missing.length > 0 && <Alert variant="destructive" className="mt-4"><TriangleAlert aria-hidden /><AlertTitle>Kilometer fehlen</AlertTitle><AlertDescription>Bitte die betroffenen Besuche ergänzen. Export und Abschluss sind bis dahin gesperrt.</AlertDescription></Alert>}
+              {!completed && (
+                <details key={invoice.id} open className="mt-5 rounded-lg border border-primary/20 p-4">
+                  <summary className="cursor-pointer text-sm font-medium">Besuche hinzufügen ({available.length})</summary>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Anklicken ordnet den Besuch direkt diesem Entwurf zu. Besuche anderer Abrechnungen werden nicht angeboten.</p>
+                  {available.length ? <ul className="mt-2" aria-label="Besuche hinzufügen">{available.map((v) => visitRow(v, "available"))}</ul> : <p className="mt-4 text-sm text-muted-foreground">Keine weiteren durchgeführten Besuche verfügbar.</p>}
+                </details>
+              )}
+              <div className="mt-6 grid gap-3 border-t pt-5">
+                {completed ? (
+                  <>
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole className="size-3.5" aria-hidden />Abrechnung und Exportdaten gespeichert</span>
+                    <Button size="lg" className="min-h-12 w-full gap-3 px-7 font-semibold sm:ml-auto sm:w-auto" disabled={busy || !selected.length || !!missing.length} onClick={openPreview}><FileOutput className="size-5" aria-hidden />Ausgeben<ArrowRight className="size-4" aria-hidden /></Button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs text-muted-foreground">Im nächsten Schritt prüfen Sie das Formular und wählen Drucken / PDF oder Excel.</p>
+                    <Button size="lg" className="min-h-12 w-full gap-3 px-7 font-semibold sm:ml-auto sm:w-auto" disabled={busy || !selected.length || !!missing.length} onClick={openPreview}><FileOutput className="size-5" aria-hidden />Abgeben<ArrowRight className="size-4" aria-hidden /></Button>
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <Inbox className="mb-3 size-6 text-primary" aria-hidden />
+              <h2 className="text-xl font-semibold">Noch nicht zugeordnet</h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Diese Besuche gehören noch zu keiner Abrechnung. Öffnen Sie einen Entwurf oder erstellen Sie über „Neue Abrechnung“ einen neuen. Dort wählen Sie die Besuche aus.</p>
+              <div className="mt-5 border-b pb-3">
+                <span className="text-sm font-medium">{available.length} Besuche verfügbar</span>
+              </div>
+              <ul aria-label="Verfügbare Besuche">{available.map((v) => visitRow(v, "unassigned"))}</ul>
+              {!available.length && <p className="py-8 text-sm text-muted-foreground">Aktuell keine durchgeführten Besuche ohne Abrechnung.</p>}
+              {!!excluded.length && <details className="mt-8 border-t pt-4"><summary className="cursor-pointer text-sm text-muted-foreground">Nicht abrechnen ({excluded.length})</summary><ul className="mt-2">{excluded.map((v) => visitRow(v, "excluded"))}</ul></details>}
+            </>
+          )}
+        </section>
       </div>
-      {selected.length > 0 && (
-        <FitSheet>
-          <Sheet
-            profile={data.profile}
-            pages={pages}
-            printDate={new Date().toISOString().slice(0, 10)}
-            onRowClick={cycle.active ? (id) => router.push(`/zyklus?besuch=${id}`) : undefined}
-          />
-        </FitSheet>
+      ))}
+      {invoice && profile && pages.length > 0 && (
+        <section className={cn("min-w-0", !preview && "hidden print:block")} aria-label="Druckvorschau">
+          <div className="mb-5 grid gap-4 rounded-xl border bg-card p-4 print:hidden sm:p-5">
+            <Button variant="ghost" size="sm" className="w-fit -ml-2" onClick={() => setPreview(false)}><ArrowLeft className="size-4" aria-hidden />Zur Abrechnung</Button>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="flex items-center gap-2 text-lg font-semibold"><FileCheck2 className="size-5 text-primary" aria-hidden />{completed ? "Erneut ausgeben" : "Prüfen & ausgeben"}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{invoiceTitle(invoice)} · {money(sum)} € · {pages.length} {pages.length === 1 ? "Blattseite" : "Blattseiten"}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" disabled={busy || !!missing.length} onClick={() => output("print")}><Printer className="size-4" aria-hidden />Drucken / PDF</Button>
+                <Button variant="outline" disabled={busy || !!missing.length} onClick={() => output("xlsx")}><FileSpreadsheet className="size-4" aria-hidden />Excel herunterladen</Button>
+              </div>
+            </div>
+            {!completed && <p className="text-xs text-muted-foreground">Prüfen Sie die Angaben vor der Ausgabe. Nach dem Einreichen markieren Sie die Abrechnung über das Aktionsmenü als abgegeben.</p>}
+          </div>
+          {preview ? <FitSheet><Sheet profile={profile} pages={pages} printDate={printDate} /></FitSheet> : <Sheet profile={profile} pages={pages} printDate={printDate} />}
+          {completed && <p className="mt-4 flex items-center gap-2 text-sm text-success print:hidden"><BadgeCheck className="size-4" aria-hidden />Abgegeben am {dateDE(invoice.completedAt!)} · gespeicherter Stand</p>}
+        </section>
       )}
-      <div className="print:hidden grid gap-4">
-        {settled.length > 0 && (
-          <details className="rounded-lg border p-3 text-sm">
-            <summary className="flex cursor-pointer items-center gap-2 font-medium"><History className="size-4 text-muted-foreground" aria-hidden />Abgerechnet / ausgenommen ({settled.length})</summary>
-            <ul className="mt-2 grid gap-0.5">
-              {settled.map((v) => (
-                <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md px-2 py-1 hover:bg-muted/50">
-                  <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
-                    <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
-                    <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
-                    {v.excluded ? (
-                      <span className="flex items-center gap-1.5 text-muted-foreground"><Ban className="size-3.5" aria-hidden />nicht abgerechnet</span>
-                    ) : (
-                      <span className="flex items-center gap-1.5 text-success"><BadgeCheck className="size-3.5" aria-hidden />{`abgerechnet am ${dateDE((v.paidAt ?? v.settledAt)!)}`}</span>
-                    )}
-                  </span>
-                  <Button size="sm" variant="ghost" onClick={() => (v.excluded ? setExcluded([v.id], false) : v.paidAt ? setPaid([v.id], undefined) : setSettled([v.id], undefined))}><Undo2 className="size-4" aria-hidden />Rückgängig</Button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        <Alert>
-          <Info aria-hidden />
-          <AlertTitle>Hinweise</AlertTitle>
-          <AlertDescription>
-            Für Coaching-, Ausbildungs- und Praxissemester-Veranstaltungen sind separate Abrechnungen einzureichen.
-            Dienstreisegenehmigungen sind beizufügen. Bitte ausdrucken und eigenhändig unterschreiben.
-          </AlertDescription>
-        </Alert>
-      </div>
-      <Dialog open={!!bankAsk} onOpenChange={(o) => !o && setBankAsk(undefined)}>
-        <DialogContent className="print:hidden">
+      <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground print:hidden"><Info className="mt-0.5 size-4 shrink-0" aria-hidden />Für Coaching-, Ausbildungs- und Praxissemester-Veranstaltungen separate Abrechnungen einreichen. Dienstreisegenehmigungen beifügen, ausdrucken und unterschreiben.</p>
+      <Dialog open={!!confirm} onOpenChange={(open) => !open && setConfirm(undefined)}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>Bankverbindung ergänzen</DialogTitle>
-            <DialogDescription>Für die Abrechnung wird Ihre Bankverbindung benötigt. Sie wird nur in diesem Browser gespeichert.</DialogDescription>
+            <DialogTitle>{confirm === "complete" ? `${invoice ? invoiceTitle(invoice) : "Abrechnung"} als abgegeben markieren?` : confirm === "reopen" ? "Abrechnung wieder öffnen?" : "Entwurf löschen?"}</DialogTitle>
+            <DialogDescription>{confirm === "complete" ? `Nur nach dem Einreichen bestätigen. Diese Abrechnung mit ${selected.length} Besuchen wird als abgegeben markiert und schreibgeschützt. Angaben, Beträge und persönliche Daten werden für spätere Exporte gespeichert.` : confirm === "reopen" ? "Die Abrechnung wird wieder ein Entwurf. Die Besuche bleiben zugeordnet, gelten aber nicht mehr als abgegeben. Der gespeicherte Exportstand wird verworfen." : "Die Besuche bleiben erhalten und stehen anschließend wieder ohne Zuordnung zur Verfügung."}</DialogDescription>
           </DialogHeader>
-          {data.profile && bankAsk && <StepBank profile={data.profile} onDone={() => proceed(bankAsk)} submitLabel="Speichern und fortfahren" />}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => proceed(bankAsk!)}>Ohne Bankverbindung fortfahren</Button>
+          <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setConfirm(undefined)}>Abbrechen</Button>
+            <Button disabled={busy || !invoice} onClick={() => run(async () => {
+              if (!invoice) return;
+              if (confirm === "complete") { await completeInvoice(invoice.id); setPreview(false); }
+              else if (confirm === "reopen") await reopenInvoice(invoice.id);
+              else { await deleteInvoice(invoice.id); navigate(url()); }
+              setConfirm(undefined);
+            })}>{confirm === "complete" ? "Als abgegeben markieren" : confirm === "reopen" ? "Wieder öffnen" : "Entwurf löschen"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <Dialog open={!!bankAsk} onOpenChange={(open) => !open && setBankAsk(undefined)}>
         <DialogContent className="print:hidden">
-          <DialogHeader>
-            <DialogTitle>Als abgerechnet markieren?</DialogTitle>
-            <DialogDescription>
-              Abrechnung ausgegeben. {selected.length} {selected.length === 1 ? "Besuch" : "Besuche"} jetzt als abgerechnet markieren?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmOpen(false)}>Noch nicht</Button>
-            <Button autoFocus onClick={markSettled}>
-              <CheckCheck className="size-4" aria-hidden />Als abgerechnet markieren
-            </Button>
-          </DialogFooter>
+          <DialogHeader><DialogTitle>Bankverbindung ergänzen</DialogTitle><DialogDescription>Für die Abrechnung wird Ihre Bankverbindung benötigt. Sie wird nur in diesem Browser gespeichert.</DialogDescription></DialogHeader>
+          {data.profile && bankAsk && <StepBank profile={data.profile} onDone={() => { const kind = bankAsk; setBankAsk(undefined); setTimeout(() => output(kind, true), 150); }} submitLabel="Speichern und fortfahren" />}
+          <DialogFooter><Button variant="outline" onClick={() => { const kind = bankAsk!; setBankAsk(undefined); setTimeout(() => output(kind, true), 150); }}>Ohne Bankverbindung fortfahren</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

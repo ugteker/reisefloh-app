@@ -48,7 +48,8 @@ const guides = [
     icon: CalendarCheck,
     steps: [
       "Wählen Sie im Durchgang bei der gewünschten Person „Besuch“.",
-      "Geben Sie Datum und Zeiten ein und wählen Sie den Abfahrtsort. Ergänzen Sie bei Bedarf Fahrzeug und weitere Kosten.",
+      "Wählen Sie Datum und Beginn. Danach erscheinen die Auswahl für das Ende und anschließend der Abfahrtsort. Über „Mehr Angaben“ ergänzen Sie bei Bedarf Fahrzeug und weitere Kosten.",
+      "Beim Bearbeiten eines eintägigen Besuchs bei einer Person stehen Datum, Zeiten und Abfahrt direkt bereit. Über „Mehr Angaben“ öffnen Sie das vollständige Formular.",
       "Lassen Sie die Entfernung berechnen oder tragen Sie die Kilometer selbst ein. Speichern Sie anschließend den Besuch.",
     ],
   },
@@ -77,8 +78,10 @@ const guides = [
     icon: ClipboardList,
     steps: [
       "Öffnen Sie „Abrechnung“ und wählen Sie gegebenenfalls den gewünschten Durchgang.",
-      "Prüfen Sie noch einmal die Angaben. Drucken Sie die Abrechnung oder laden Sie sie als Excel-Datei herunter.",
-      "Markieren Sie die Besuche anschließend als abgerechnet. Unter „Bereits abgerechnet“ können Sie die Markierung rückgängig machen.",
+      "Starten Sie über „Erste Abrechnung anlegen“. Weitere Entwürfe legen Sie mit „Neue Abrechnung“ in der Seitenleiste an. Dort stehen Entwürfe vor abgegebenen Abrechnungen, jeweils die neuesten zuerst. Statusanzeigen kennzeichnen jeden Eintrag. Es werden keine Besuche automatisch zugeordnet.",
+      "Wählen Sie unter „Besuche hinzufügen“ direkt im Entwurf die durchgeführten Besuche aus. Die Zuordnung wird sofort gespeichert. Jeder Besuch kann nur zu einer Abrechnung gehören; Abwählen entfernt nur die Zuordnung. Ein Klick auf den Namen beim Besuch öffnet und markiert ihn im Durchgang.",
+      "Wählen Sie „Abgeben“. Prüfen Sie das Formular und wählen Sie „Drucken / PDF“ oder „Excel herunterladen“. Der Export allein schließt die Abrechnung nicht ab.",
+      "Nach dem Einreichen öffnen Sie das Aktionsmenü (drei Punkte) neben dem Status der Abrechnung und wählen „Als abgegeben markieren“. Die Abrechnung und ihre Besuche erhalten den Status „Abgegeben“. Der gespeicherte Stand bleibt über „Ausgeben“ verfügbar. Im Aktionsmenü können Sie die Abrechnung über „Wieder öffnen“ erneut bearbeiten.",
     ],
   },
 ];
@@ -87,7 +90,7 @@ const questions = [
     {
       question: "Warum erscheint mein Besuch nicht in der Abrechnung?",
       icon: FileQuestion,
-      answer: "Die Abrechnung zeigt durchgeführte, noch nicht abgerechnete Besuche des gewählten Durchgangs. Geplante Besuche zählen, sobald ihr Termin vorbei ist. Bereits abgerechnete Besuche finden Sie unter „Bereits abgerechnet“.",
+      answer: "Unter „Noch nicht zugeordnet“ finden Sie durchgeführte Besuche ohne Abrechnung. Geplante Besuche erscheinen nach ihrem Termin. Bereits zugeordnete Besuche finden Sie in ihrem Entwurf oder unter „Abgegeben“. Über „Nicht abrechnen“ ausgenommene Besuche können Sie in der Liste der nicht zugeordneten Besuche wieder freigeben.",
     },
     {
       question: "Warum kann ich nicht drucken oder die Excel-Datei herunterladen?",

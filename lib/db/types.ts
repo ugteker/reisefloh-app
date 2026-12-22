@@ -1,3 +1,5 @@
+import type { SheetPage } from "@/lib/calc/paginate";
+
 export type Id = string;
 
 export const PURPOSES = [
@@ -100,6 +102,8 @@ export interface Visit {
   passengerKm?: number;
   publicTransportCost?: number;
   otherCost?: number;
+  /** One owning invoice; settledAt mirrors its completion date for forecasts/deadlines. */
+  invoiceId?: Id;
   /** ISO date the visit was handed in for reimbursement; settled visits are not claimed again. */
   settledAt?: string;
   /** ISO date the user marked the visit as already settled elsewhere; such visits are left out of the sheet, like settled ones. */
@@ -110,6 +114,23 @@ export interface Visit {
   calendarSourceEventKey?: string;
   /** Set when the times were extended from teaching time to departure/return; keeps the calculation from running twice and explains the times. */
   gross?: GrossBreakdown;
+}
+
+export interface Invoice {
+  id: Id;
+  cycleId: Id;
+  number: number;
+  createdAt: string;
+  completedAt?: string;
+  /** Old per-visit flags cannot reconstruct the original invoice boundaries. */
+  legacy?: boolean;
+  snapshot?: {
+    profile?: TeacherProfile;
+    visits: Visit[];
+    pages: SheetPage[];
+    names: Record<string, string>;
+    printDate: string;
+  };
 }
 
 export interface GrossBreakdown {

@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import type {
   CalendarAlias,
   CourseCycle,
+  Invoice,
   RouteCacheEntry,
   School,
   StartLocation,
@@ -9,6 +10,7 @@ import type {
   TeacherProfile,
   Visit,
 } from "./types";
+import { migrateLegacyInvoices } from "./invoiceMigration";
 
 export class SheetDB extends Dexie {
   profile!: EntityTable<TeacherProfile, "id">;
@@ -19,6 +21,7 @@ export class SheetDB extends Dexie {
   visits!: EntityTable<Visit, "id">;
   routeCache!: EntityTable<RouteCacheEntry, "key">;
   calendarAliases!: EntityTable<CalendarAlias, "key">;
+  invoices!: EntityTable<Invoice, "id">;
 
   constructor(name = "sheet-filler") {
     super(name);
@@ -32,6 +35,8 @@ export class SheetDB extends Dexie {
       routeCache: "key",
     });
     this.version(2).stores({ calendarAliases: "key, studentId" });
+    this.version(3).stores({ invoices: "id, cycleId", visits: "id, cycleId, studentId, date, invoiceId" })
+      .upgrade(migrateLegacyInvoices);
   }
 }
 
