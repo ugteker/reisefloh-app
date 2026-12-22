@@ -85,6 +85,8 @@ export interface Visit {
   cycleId: Id;
   studentId?: Id;
   date: string; // YYYY-MM-DD
+  /** Last day of a multi-day sonstiges Dienstgeschäft; `endTime` then belongs to this day. */
+  endDate?: string;
   purpose: Purpose;
   departure: Address;
   departureStartLocationId?: Id;

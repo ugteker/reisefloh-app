@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { estimateVisitCost, forecast } from "@/lib/calc/forecast";
+import { isPlanned } from "@/lib/calc/calc";
+import { paginate } from "@/lib/calc/paginate";
 import type { Student, Visit } from "@/lib/db/types";
 
 const students = [
@@ -57,5 +59,25 @@ describe("forecast", () => {
   it("never goes negative when a student has more visits than planned", () => {
     const f = forecast(visits, students, 1, { a: 35, b: 20 });
     expect(f.perStudent.get("a")).toMatchObject({ remaining: 0, remainingPayout: 0 });
+  });
+});
+
+describe("multi-day visits", () => {
+  const trip = { id: "m", cycleId: "c", date: "2026-03-02", endDate: "2026-03-04", purpose: "sonstiges Dienstgeschäft", startTime: "09:00", endTime: "17:00", vehicle: "car", distanceKm: 200, distanceSource: "manual", passengers: 0 } as unknown as Visit;
+
+  it("becomes one sheet row per day with outward and return km on first and last day", () => {
+    const [page] = paginate([trip]);
+    expect(page.visits.map((v) => [v.date, v.startTime, v.endTime, v.distanceKm])).toEqual([
+      ["2026-03-02", "09:00", "24:00", 100],
+      ["2026-03-03", "00:00", "24:00", undefined],
+      ["2026-03-04", "00:00", "17:00", 100],
+    ]);
+    expect(page.totals.carKm).toBe(200);
+    expect(page.totals.allowance).toBe(36);
+  });
+
+  it("stays planned until its last day has ended", () => {
+    expect(isPlanned(trip, new Date("2026-03-03T12:00:00"))).toBe(true);
+    expect(isPlanned(trip, new Date("2026-03-04T18:00:00"))).toBe(false);
   });
 });

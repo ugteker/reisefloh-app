@@ -110,7 +110,7 @@ export function Sheet({ profile, pages, printDate, onRowClick }: Props) {
               {Array.from({ length: RATES.rowsPerPage }, (_, r) => {
                 const v = page.visits[r];
                 const c = page.rows[r];
-                const go = v && onRowClick ? () => onRowClick(v.id) : undefined;
+                const go = v && onRowClick ? () => onRowClick(v.id.split("#")[0]) : undefined;
                 return [
                   <tr
                     className={go ? "r1 sheet-link" : "r1"}

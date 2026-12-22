@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { format, subDays } from "date-fns";
+import { addDays, format, parseISO, subDays } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Trash2 } from "lucide-react";
+import { Bike, Briefcase, CalendarDays, CalendarRange, Car, Clock, GraduationCap, Presentation, Route, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AddressField, emptyAddress } from "@/components/AddressField";
 import { Field } from "@/components/Field";
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { db } from "@/lib/db/db";
 import { newId } from "@/lib/db/repositories";
@@ -45,6 +46,17 @@ interface Props {
   onDone?: () => void;
   /** shown in the footer when editing; the caller confirms and deletes */
   onDelete?: (v: Visit) => void;
+}
+
+const PURPOSE_ICON = { Unterrichtsbesuch: GraduationCap, Seminarveranstaltung: Presentation, "sonstiges Dienstgeschäft": Briefcase } as const;
+
+function Section({ icon: Icon, title }: { icon: typeof Clock; title: string }) {
+  return (
+    <h3 className="flex items-center gap-2 text-sm font-semibold">
+      <span className="grid size-7 place-items-center rounded-md bg-primary/10 text-primary"><Icon className="size-4" aria-hidden /></span>
+      {title}
+    </h3>
+  );
 }
 
 const num = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")));
@@ -90,6 +102,8 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
 
   const [sid, setSid] = useState(base?.studentId ?? studentId ?? "");
   const [date, setDate] = useState(visit?.date ?? "");
+  const [endDate, setEndDate] = useState(base?.endDate ?? "");
+  const multiDay = !!endDate;
   const [purpose, setPurpose] = useState<Purpose>(base?.purpose ?? "Unterrichtsbesuch");
   const last = useState(() => (base ? null : lastTimes()))[0];
   const [startTime, setStart] = useState(base?.startTime ?? last?.start ?? DEFAULT_START);
@@ -136,6 +150,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
 
   function changePurpose(p: Purpose) {
     setPurpose(p);
+    if (p !== "sonstiges Dienstgeschäft") setEndDate("");
     const end = !timesTouched || !endTime ? endForNewStart("", "", startTime, defaultDuration(profile, p)) : null;
     if (end) setEnd(end);
   }
@@ -146,7 +161,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
   );
   const expectedKm = cachedOneWay === undefined ? undefined : roundTripKm(cachedOneWay);
 
-  const draft: Partial<Visit> = { id: visit?.id, studentId: sid || undefined, date, startTime, endTime, distanceKm: num(km) };
+  const draft: Partial<Visit> = { id: visit?.id, studentId: sid || undefined, date, endDate: endDate || undefined, startTime, endTime, distanceKm: num(km) };
   const warnings = useMemo(() => visitWarnings(draft, visits, expectedKm), [draft.studentId, date, startTime, endTime, km, visits, expectedKm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e: React.FormEvent) {
@@ -155,7 +170,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
     const kmNum = num(km);
     if (kmNum === undefined) errs.distanceKm = "Bitte Kilometer eingeben.";
     const r = visitSchema.safeParse({
-      date, purpose, startTime, endTime, vehicle,
+      date, endDate: endDate || undefined, purpose, startTime, endTime, vehicle,
       distanceKm: kmNum ?? 0,
       passengers: Number(passengers || 0),
       passengerKm: num(passengerKm),
@@ -168,7 +183,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
       if (!ar.success) for (const [kk, v] of Object.entries(fieldErrors(ar.error))) errs[`${k}.${kk}`] = v;
     }
     setErrors(errs);
-    if (Object.keys(errs).some((k) => k !== "distanceKm" && k !== "date" && k !== "startTime" && k !== "endTime" && k !== "purpose" && k !== "student")) setMoreOpen(true);
+    if (Object.keys(errs).some((k) => k !== "distanceKm" && k !== "date" && k !== "endDate" && k !== "startTime" && k !== "endTime" && k !== "purpose" && k !== "student")) setMoreOpen(true);
     if (Object.keys(errs).length || !r.success) {
       toast.error("Bitte die markierten Felder prüfen.");
       return;
@@ -177,7 +192,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
       id: visit?.id ?? newId(),
       cycleId: data.cycleId,
       studentId: sid || undefined,
-      date, purpose, startTime, endTime, vehicle,
+      date, endDate: endDate || undefined, purpose, startTime, endTime, vehicle,
       departure: departure.address,
       departureStartLocationId: departure.startLocationId,
       destination,
@@ -205,11 +220,22 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
   }
 
   const studentItems = [{ value: NONE, label: "Ohne Lehramtsanwärter(in) (sonstiges)" }, ...students.map((s) => ({ value: s.id, label: s.name }))];
-  const purposeItems = PURPOSES.map((p) => ({ value: p, label: p }));
 
   return (
     <form onSubmit={submit} className="grid max-w-2xl gap-5" noValidate>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <Section icon={CalendarDays} title="Termin" />
+      <Field id="v-purpose" label="Anlass" error={errors.purpose}>
+        <div id="v-purpose" role="radiogroup" aria-label="Anlass" className="grid gap-2 sm:grid-cols-3">
+          {PURPOSES.map((p) => {
+            const Icon = PURPOSE_ICON[p];
+            return (
+              <Button key={p} type="button" role="radio" aria-checked={purpose === p} variant={purpose === p ? "default" : "outline"} className="h-auto justify-start gap-2 whitespace-normal py-2 text-left" onClick={() => changePurpose(p)}>
+                <Icon className="size-4 shrink-0" aria-hidden />{p}
+              </Button>
+            );
+          })}
+        </div>
+      </Field>
       <Field id="v-student" label="Lehramtsanwärter(in)" error={errors.student}>
         <Select
           items={studentItems}
@@ -231,19 +257,10 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
           </SelectContent>
         </Select>
       </Field>
-      <Field id="v-purpose" label="Anlass" error={errors.purpose}>
-        <Select items={purposeItems} value={purpose} onValueChange={(v) => changePurpose(v as Purpose)}>
-          <SelectTrigger id="v-purpose" className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {purposeItems.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </Field>
-      </div>
-      <Field id="v-date" label="Datum" error={errors.date}>
+      <Field id="v-date" label={multiDay ? "Von" : "Datum"} error={errors.date}>
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-48 flex-1"><DateInput id="v-date" value={date} onChange={setDate} /></div>
-          <div className="flex gap-2" role="group" aria-label="Datum schnell wählen">
+          <div className={multiDay ? "hidden" : "flex gap-2"} role="group" aria-label="Datum schnell wählen">
             {[0, 1, 2].map((back) => {
               const d = format(subDays(new Date(), back), "yyyy-MM-dd");
               return (
@@ -255,17 +272,31 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
           </div>
         </div>
       </Field>
+      {purpose === "sonstiges Dienstgeschäft" && (
+        <div className="grid gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="v-multi" className="gap-1.5"><CalendarRange className="size-4 text-muted-foreground" aria-hidden />Mehrtägig</Label>
+            <Switch id="v-multi" checked={multiDay} onCheckedChange={(on) => { setEndDate(on ? format(addDays(date ? parseISO(date) : new Date(), 1), "yyyy-MM-dd") : ""); setTouched(true); }} />
+          </div>
+          {multiDay && (
+            <>
+              <Field id="v-end-date" label="Bis" error={errors.endDate}><DateInput id="v-end-date" value={endDate} onChange={setEndDate} /></Field>
+              <p className="text-sm text-muted-foreground">Hinfahrt am ersten, Rückfahrt am letzten Tag; die Kilometer werden entsprechend geteilt, die Aufwandsvergütung gilt je Tag.</p>
+            </>
+          )}
+        </div>
+      )}
       <div className="grid gap-2">
-        <div className="flex flex-wrap items-center gap-2 max-sm:hidden" role="group" aria-label="Beginn schnell wählen">
-          <span className="w-14 text-sm font-semibold">Beginn</span>
+        <div className={multiDay ? "hidden" : "flex flex-wrap items-center gap-2 max-sm:hidden"} role="group" aria-label="Beginn schnell wählen">
+          <span className="flex w-20 items-center gap-1.5 text-sm font-semibold"><Clock className="size-4 text-muted-foreground" aria-hidden />Beginn</span>
           {START_CHOICES.map((t) => (
             <Button key={t} type="button" size="sm" variant={startTime === t ? "default" : "outline"} onClick={() => { changeStart(t); setTouched(true); }}>
               {t}
             </Button>
           ))}
         </div>
-        <div className="max-sm:hidden"><DurationPicker start={startTime} end={endTime} onPick={(v) => { setEnd(v); setTouched(true); }} /></div>
-        <div className="grid grid-cols-2 gap-4 sm:hidden">
+        <div className={multiDay ? "hidden" : "max-sm:hidden"}><DurationPicker start={startTime} end={endTime} onPick={(v) => { setEnd(v); setTouched(true); }} /></div>
+        <div className={multiDay ? "grid grid-cols-2 gap-4" : "grid grid-cols-2 gap-4 sm:hidden"}>
           <Field id="v-start-m" label="Beginn" error={errors.startTime}>
             <TypedInput id="v-start-m" value={startTime} onCommit={(v) => { changeStart(v); setTouched(true); }} parse={parseTime} format={(v) => v} placeholder="HH:MM" inputMode="numeric" />
           </Field>
@@ -273,7 +304,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
             <TypedInput id="v-end-m" value={endTime} onCommit={(v) => { setEnd(v); setTouched(true); }} parse={parseTime} format={(v) => v} placeholder="HH:MM" inputMode="numeric" />
           </Field>
         </div>
-        <details open={!!(errors.startTime || errors.endTime) || undefined} className="text-sm max-sm:hidden">
+        <details open={!!(errors.startTime || errors.endTime) || undefined} className={multiDay ? "hidden" : "text-sm max-sm:hidden"}>
           <summary className="cursor-pointer text-muted-foreground">Uhrzeit manuell eingeben ({startTime || "–"} – {endTime || "–"})</summary>
           <div className="mt-2 grid grid-cols-2 gap-4">
             <Field id="v-start" label="Beginn" error={errors.startTime}>
@@ -286,6 +317,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
         </details>
       </div>
       <div className="grid gap-4 border-t pt-5">
+        <Section icon={Route} title="Strecke" />
         <div className="grid items-start gap-4 sm:grid-cols-2">
           <DepartureSelect
             locations={locations}
@@ -327,10 +359,10 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
         </summary>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
       <div className="grid content-start gap-2">
-        <Label>Fahrzeug</Label>
+        <Label className="gap-1.5"><Car className="size-4 text-muted-foreground" aria-hidden />Fahrzeug</Label>
         <RadioGroup value={vehicle} onValueChange={(v) => setVehicle(v as Vehicle)} className="flex min-h-8 max-md:min-h-12 items-center gap-6 max-md:gap-8">
-          <Label className="flex items-center gap-2"><RadioGroupItem value="car" /> Auto</Label>
-          <Label className="flex items-center gap-2"><RadioGroupItem value="two-wheeler" /> Zweirad</Label>
+          <Label className="flex items-center gap-2"><RadioGroupItem value="car" /><Car className="size-4 text-muted-foreground" aria-hidden /> Auto</Label>
+          <Label className="flex items-center gap-2"><RadioGroupItem value="two-wheeler" /><Bike className="size-4 text-muted-foreground" aria-hidden /> Zweirad</Label>
         </RadioGroup>
       </div>
         <Field id="v-pass" label="Mitfahrende Personen (0–10)" error={errors.passengers}>
