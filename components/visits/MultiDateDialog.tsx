@@ -12,7 +12,7 @@ import { lastTimes, rememberTimes } from "@/lib/lastTimes";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,7 +20,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { getProfile, listStartLocations } from "@/lib/db/profile";
 import { parseTime } from "@/lib/calc/parse";
 import { TypedInput } from "./TypedInput";
-import { chainCandidates, createVisits } from "@/lib/db/visits";
+import { chainCandidates, createVisits, deleteVisit, findPlannedMatch, saveVisit } from "@/lib/db/visits";
+import { resolveRoundTrip } from "@/lib/distance/cache";
+import { addressKey } from "@/lib/distance/distance";
 import { dateDE } from "@/lib/format";
 import type { Address, Student, Visit } from "@/lib/db/types";
 import { db } from "@/lib/db/db";
@@ -28,34 +30,39 @@ import { SchoolSearch } from "@/components/cycle/SchoolSearch";
 
 const OTHER = "other";
 const LAST = "last";
+const CURRENT = "current";
 import { MIN_DATE } from "@/lib/validation/schemas";
 
 interface Props {
   student: Student | null;
+  visit?: Visit;
   onClose: () => void;
   /** opens the full form (purpose, departure, vehicle, costs) for this student */
-  onDetails?: (s: Student) => void;
+  onDetails?: (s: Student, visit?: Visit) => void;
   onSaved?: (studentId: string) => void;
 }
 
 /** Quick-add: pick one or many dates, times come from the defaults, school and departure are filled automatically. */
-export function MultiDateDialog({ student, onClose, onDetails, onSaved }: Props) {
+export function MultiDateDialog({ student, visit, onClose, onDetails, onSaved }: Props) {
   return (
     <Dialog open={!!student} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
-        {student && <Body key={student.id} student={student} onClose={onClose} onDetails={onDetails} onSaved={onSaved} />}
+        {student && <Body key={visit?.id ?? student.id} student={student} visit={visit} onClose={onClose} onDetails={onDetails} onSaved={onSaved} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function Body({ student, onClose, onDetails, onSaved }: { student: Student; onClose: () => void; onDetails?: (s: Student) => void; onSaved?: (id: string) => void }) {
+function Body({ student, visit, onClose, onDetails, onSaved }: { student: Student; visit?: Visit; onClose: () => void; onDetails?: (s: Student, visit?: Visit) => void; onSaved?: (id: string) => void }) {
   const [pickedDates, setDates] = useState<Date[] | null>(null);
   const [multi, setMulti] = useState(false);
-  const [startTime, setStart] = useState(() => lastTimes().start);
-  const [endTime, setEnd] = useState<string | null>(null);
+  const [startTime, setStart] = useState(() => visit?.startTime ?? lastTimes().start);
+  const [endTime, setEnd] = useState<string | null>(visit?.endTime ?? null);
+  const [startChosen, setStartChosen] = useState(false);
+  const [endChosen, setEndChosen] = useState(false);
   const [duration] = useState(() => lastTimes().duration);
   const [busy, setBusy] = useState(false);
+  const [replace, setReplace] = useState<{ visit: Visit; matchId: string } | null>(null);
   const starts = useLiveQuery(async () => {
     const [own, schools, visits] = await Promise.all([
       db.schools.get(student.schoolId),
@@ -66,11 +73,11 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
     return { list: await listStartLocations(), def: (await getProfile()).defaultStartLocationId, own: own?.address, schools, visits, lastDate: newest?.date };
   }, [student.cycleId, student.schoolId]);
   // the day of the latest visit is preselected until the user clicks
-  const dates = pickedDates ?? (starts?.lastDate ? [parseISO(starts.lastDate)] : []);
+  const dates = pickedDates ?? (visit ? [parseISO(visit.date)] : starts?.lastDate ? [parseISO(starts.lastDate)] : []);
   const firstDay = dates.length ? format([...dates].sort((a, b) => +a - +b)[0], "yyyy-MM-dd") : "";
   // departure from the school of the latest same-day visit elsewhere; only offered when there is one
   const lastV = starts?.visits
-    .filter((v) => v.date === firstDay && !(starts.own && v.destination.street === starts.own.street && v.destination.city === starts.own.city))
+    .filter((v) => v.id !== visit?.id && v.date === firstDay && !(starts.own && v.destination.street === starts.own.street && v.destination.city === starts.own.city))
     .sort((a, b) => b.startTime.localeCompare(a.startTime))[0];
   const last = lastV && {
     address: lastV.destination,
@@ -79,8 +86,9 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
   const [picked, setPicked] = useState<string>();
   const [query, setQuery] = useState("");
   const [otherAddr, setOtherAddr] = useState<Address>();
-  const startId = picked === LAST && !last ? starts?.def : (picked ?? (last ? LAST : starts?.def));
+  const startId = picked === LAST && !last ? starts?.def : (picked ?? (visit ? CURRENT : last ? LAST : starts?.def));
   const startItems = [
+    ...(visit ? [{ value: CURRENT, label: visit.departure.label || starts?.list.find((l) => l.id === visit.departureStartLocationId && addressKey(l.address) === addressKey(visit.departure))?.name || visit.departure.street || "Bisheriger Startort" }] : []),
     ...(last ? [{ value: LAST, label: last.name }] : []),
     ...(starts?.list ?? []).map((l) => ({ value: l.id, label: l.name })),
     { value: OTHER, label: "Schule suchen …" },
@@ -90,25 +98,55 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
   const s = startTime;
   const e = endTime ?? endForNewStart("", "", s, duration) ?? "";
   const timeError = !s || !e ? "Bitte Beginn eingeben." : e <= s ? "Das Ende muss nach dem Beginn liegen." : "";
+  const showEnd = !!visit || (dates.length > 0 && startChosen && !!s);
+  const showDeparture = !!visit || (showEnd && endChosen && !timeError);
   const [chain, setChain] = useState<Record<string, Visit>>({});
   const [chained, setChained] = useState<string[]>([]);
   const dateKeys = dates.map((d) => format(d, "yyyy-MM-dd")).sort();
   const dateKey = dateKeys.join(",");
 
   useEffect(() => {
-    if (!s || !dateKey) return;
+    if (visit || !s || !dateKey) return;
     let live = true;
     chainCandidates(student.id, dateKey.split(","), s).then((c) => live && setChain(c));
     return () => {
       live = false;
     };
-  }, [student.id, dateKey, s]);
-  const shownChain = s && dateKey ? chain : {};
+  }, [student.id, dateKey, s, visit]);
+  const shownChain = !visit && s && dateKey ? chain : {};
+
+  async function editedVisit(allowMissingDistance = false) {
+    if (!visit) throw new Error("Besuch nicht gefunden.");
+    const location = startId === CURRENT ? undefined : starts?.list.find((l) => l.id === startId);
+    const from = startId === CURRENT ? visit.departure : departure ?? location?.address;
+    if (!from) throw new Error("Bitte einen Startort wählen.");
+    const changed = addressKey(from) !== addressKey(visit.departure);
+    const distance = changed ? await resolveRoundTrip(from, visit.destination) : visit.distanceKm;
+    if (changed && distance == null && !allowMissingDistance) throw new Error("Die Entfernung konnte nicht berechnet werden. Bitte geben Sie die Kilometer über „Mehr Angaben“ ein.");
+    return {
+      ...visit,
+      date: dateKeys[0],
+      startTime: s,
+      endTime: e,
+      departure: from,
+      departureStartLocationId: startId === CURRENT ? visit.departureStartLocationId : location?.id,
+      distanceKm: distance ?? undefined,
+      distanceSource: changed ? "computed" as const : visit.distanceSource,
+      gross: changed || s !== visit.startTime || e !== visit.endTime ? undefined : visit.gross,
+    };
+  }
 
   async function save() {
     if (!dates.length || timeError || (startId === OTHER && !otherAddr)) return;
     setBusy(true);
     try {
+      if (visit) {
+        const updated = await editedVisit();
+        const match = await findPlannedMatch(updated.studentId, updated.date, updated.id);
+        if (match) setReplace({ visit: updated, matchId: match.id });
+        else await persistEdit(updated);
+        return;
+      }
       const chainDates = chained.filter((d) => d in shownChain);
       const { created, skipped, replaced } = await createVisits({
         studentId: student.id,
@@ -135,27 +173,65 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
     }
   }
 
+  async function persistEdit(updated: Visit, replaceId?: string) {
+    await db.transaction("rw", db.visits, db.invoices, async () => {
+      if (replaceId) {
+        const match = await findPlannedMatch(updated.studentId, updated.date, updated.id);
+        if (match?.id !== replaceId) throw new Error("Der geplante Besuch hat sich geändert. Bitte prüfen Sie die Angaben erneut.");
+        await deleteVisit(replaceId);
+      }
+      await saveVisit(updated);
+    });
+    rememberTimes(updated.startTime, updated.endTime);
+    onSaved?.(student.id);
+    toast.success("Besuch gespeichert.");
+    onClose();
+  }
+
+  async function confirmEdit(replaceId?: string) {
+    if (!replace) return;
+    setBusy(true);
+    try { await persistEdit(replace.visit, replaceId); setReplace(null); }
+    catch (err) { toast.error(err instanceof Error ? err.message : "Speichern fehlgeschlagen."); }
+    finally { setBusy(false); }
+  }
+
+  const departureField = (
+    <div className="grid gap-1">
+      <Label htmlFor="qa-from" className="gap-1.5"><MapPin className="size-4 text-muted-foreground" aria-hidden />Abfahrt ab</Label>
+      <Select items={startItems} value={startId ?? null} onValueChange={(v) => setPicked(v as string)}>
+        <SelectTrigger id="qa-from" className="w-full"><SelectValue placeholder="Startort wählen" /></SelectTrigger>
+        <SelectContent>
+          {startItems.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {startId === OTHER && (
+        <SchoolSearch value={query} onChange={(q) => { setQuery(q); setOtherAddr(undefined); }} onPick={(n, a) => { setQuery(n); setOtherAddr(a); }} />
+      )}
+    </div>
+  );
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Besuch bei {student.name}</DialogTitle>
-        <DialogDescription>Ein oder mehrere Tage anklicken. Die Schule ist schon eingetragen.</DialogDescription>
+        <DialogTitle>{visit ? "Besuch bearbeiten" : `Besuch bei ${student.name}`}</DialogTitle>
+        <DialogDescription>{visit ? `Besuch bei ${student.name}: Datum und Angaben bearbeiten.` : "Ein oder mehrere Tage anklicken. Die Schule ist schon eingetragen."}</DialogDescription>
       </DialogHeader>
       <div className="grid gap-3">
-        <div className="flex items-center justify-between gap-3">
+        {!visit && <div className="flex items-center justify-between gap-3">
           <Label htmlFor="qa-multi" className="gap-1.5"><CalendarDays className="size-4 text-muted-foreground" aria-hidden />Mehrere Tage auswählen</Label>
           <Switch
             id="qa-multi"
             checked={multi}
             onCheckedChange={(on) => { setMulti(on); if (!on) setDates(dates.slice(0, 1)); }}
           />
-        </div>
+        </div>}
         {(() => {
           const common = {
             locale: de,
             disabled: { before: new Date(MIN_DATE) },
             className: "mx-auto",
-            defaultMonth: starts?.lastDate ? parseISO(starts.lastDate) : undefined,
+            defaultMonth: visit ? parseISO(visit.date) : starts?.lastDate ? parseISO(starts.lastDate) : undefined,
           };
           const k = `${multi}-${starts?.lastDate ?? "none"}`;
           return multi ? (
@@ -167,27 +243,27 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Beginn schnell wählen">
           <span className="flex w-20 items-center gap-1.5 text-sm font-semibold"><Clock className="size-4 text-muted-foreground" aria-hidden />Beginn</span>
           {START_CHOICES.map((t) => (
-            <Button key={t} type="button" size="sm" variant={s === t ? "default" : "outline"} onClick={() => { setEnd(endForNewStart(s, e, t, duration)); setStart(t); }}>
+            <Button key={t} type="button" size="sm" variant={(visit || startChosen) && s === t ? "default" : "outline"} onClick={() => { setEnd(endForNewStart(s, e, t, duration)); setStart(t); setStartChosen(true); if (t !== s) setEndChosen(false); }}>
               {t}
             </Button>
           ))}
         </div>
-        <DurationPicker start={s} end={e} onPick={setEnd} />
+        {showEnd && <DurationPicker start={s} end={visit || endChosen ? e : ""} onPick={(value) => { setEnd(value); setEndChosen(true); }} />}
         <details open={!!timeError || undefined} className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">Uhrzeit manuell eingeben ({s || "–"} – {e || "–"})</summary>
+          <summary className="cursor-pointer text-muted-foreground">Uhrzeit manuell eingeben{showEnd ? ` (${s || "–"} – ${e || "–"})` : ""}</summary>
           <div className="mt-2 grid grid-cols-2 gap-3">
             <div className="grid gap-1">
               <Label htmlFor="qa-start">Beginn</Label>
-              <TypedInput id="qa-start" value={s} onCommit={(v) => { setStart(v); setEnd(null); }} parse={parseTime} format={(v) => v} placeholder="HH:MM" inputMode="numeric" />
+              <TypedInput id="qa-start" value={s} onCommit={(v) => { setStart(v); setEnd(null); setStartChosen(true); if (v !== s) setEndChosen(false); }} parse={parseTime} format={(v) => v} placeholder="HH:MM" inputMode="numeric" />
             </div>
-            <div className="grid gap-1">
+            {showEnd && <div className="grid gap-1">
               <Label htmlFor="qa-end">Ende</Label>
-              <TypedInput id="qa-end" value={e} onCommit={setEnd} parse={parseTime} format={(v) => v} placeholder="HH:MM" inputMode="numeric" />
-            </div>
+              <TypedInput id="qa-end" value={e} onCommit={(value) => { setEnd(value); setEndChosen(true); }} parse={parseTime} format={(v) => v} placeholder="HH:MM" inputMode="numeric" />
+            </div>}
           </div>
         </details>
         {timeError && s && <p className="text-sm text-destructive">{timeError}</p>}
-        {Object.keys(shownChain).length > 0 && (
+        {showDeparture && Object.keys(shownChain).length > 0 && (
           <Alert>
             <AlertTitle>Schon ein Besuch am selben Tag</AlertTitle>
             <AlertDescription className="grid gap-2">
@@ -206,29 +282,34 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
             </AlertDescription>
           </Alert>
         )}
-        {startItems.length > 1 && (
-          <div className="grid gap-1">
-            <Label htmlFor="qa-from" className="gap-1.5"><MapPin className="size-4 text-muted-foreground" aria-hidden />Abfahrt ab</Label>
-            <Select items={startItems} value={startId ?? null} onValueChange={(v) => setPicked(v as string)}>
-              <SelectTrigger id="qa-from" className="w-full"><SelectValue placeholder="Startort wählen" /></SelectTrigger>
-              <SelectContent>
-                {startItems.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {startId === OTHER && (
-              <SchoolSearch value={query} onChange={(q) => { setQuery(q); setOtherAddr(undefined); }} onPick={(n, a) => { setQuery(n); setOtherAddr(a); }} />
-            )}
-          </div>
-        )}
-        <Button onClick={save} disabled={busy || !dates.length || !!timeError || (startId === OTHER && !otherAddr)}>
+        {showDeparture && startItems.length > 1 && departureField}
+        {showDeparture && <Button onClick={save} disabled={busy || !dates.length || !!timeError || (startId === OTHER && !otherAddr)}>
           {dates.length > 1 ? `${dates.length} Besuche speichern` : "Besuch speichern"}
-        </Button>
+        </Button>}
         {onDetails && (
-          <Button variant="link" size="sm" className="justify-self-center text-muted-foreground" onClick={() => onDetails(student)}>
+          <Button variant="link" size="sm" className="justify-self-center text-muted-foreground" disabled={busy || (visit && (!dates.length || !!timeError || (startId === OTHER && !otherAddr)))} onClick={async () => {
+            if (!visit) return onDetails(student);
+            setBusy(true);
+            try { onDetails(student, await editedVisit(true)); }
+            catch (err) { toast.error(err instanceof Error ? err.message : "Angaben konnten nicht übernommen werden."); }
+            finally { setBusy(false); }
+          }}>
             Mehr Angaben (Anlass, Fahrzeug, Kosten)
           </Button>
         )}
       </div>
+      <Dialog open={!!replace} onOpenChange={(open) => !open && setReplace(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Geplanten Besuch ersetzen?</DialogTitle>
+            <DialogDescription>Für diese(n) Lehramtsanwärter(in) ist an diesem Tag schon ein Besuch geplant. Er wird durch Ihren Eintrag ersetzt.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => confirmEdit()}>Beide behalten</Button>
+            <Button disabled={busy} onClick={() => confirmEdit(replace?.matchId)}>Ersetzen</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

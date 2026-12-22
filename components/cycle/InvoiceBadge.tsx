@@ -17,7 +17,7 @@ export function InvoiceBadge({ invoiceId }: { invoiceId: string }) {
       className={`inline-flex min-h-7 items-center gap-1 rounded-full border px-2 py-0.5 text-xs hover:underline ${invoice.completedAt ? "border-success/30 bg-success/5 text-success" : "border-primary/20 bg-primary/5 text-primary"}`}
     >
       <Icon className="size-3.5 shrink-0" aria-hidden />
-      {invoice.completedAt ? `Abgerechnet · ${String(invoice.number).padStart(2, "0")}` : `${invoiceTitle(invoice)} · Entwurf`}
+      {invoice.completedAt ? `Abgegeben · ${String(invoice.number).padStart(2, "0")}` : `${invoiceTitle(invoice)} · Entwurf`}
     </Link>
   );
 }

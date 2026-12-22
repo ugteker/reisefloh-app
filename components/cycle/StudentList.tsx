@@ -123,11 +123,17 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
   const [studentsDone, setStudentsDone] = useState(false);
   const guideVisit = studentsDone && (visits ?? []).length === 0;
   const [quick, setQuick] = useState<Student | null>(null);
+  const [quickEdit, setQuickEdit] = useState<{ student: Student; visit: Visit } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<{ s: Student; n: number } | null>(null);
   const [progress, setProgress] = useState<string>("");
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   const [visitDlg, setVisitDlg] = useState<{ visit?: Visit; studentId?: string } | null>(null);
+  function editVisit(visit: Visit) {
+    const student = rawStudents?.find((s) => s.id === visit.studentId);
+    if (student && !visit.endDate) setQuickEdit({ student, visit });
+    else setVisitDlg({ visit });
+  }
   const [delVisit, setDelVisit] = useState<Visit | null>(null);
   const [sort, setSort] = useState<"name" | "visit">("name");
   // /zyklus?besuch=<id> (from a row of the Abrechnung): that person's visits start open and the visit is marked
@@ -276,7 +282,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
                 <Button size="icon" variant="outline" aria-label={`${s.name} bearbeiten`} onClick={() => setEditing(s)}><Pencil className="size-4" aria-hidden /></Button>
                 <ShareVisitsButton student={s} school={school} visits={shareVisits.get(s.id) ?? []} pastVisits={pastVisits.get(s.id)} />
               </div>
-              {open.has(s.id) && <StudentVisits focusId={focus} title={`Besuche bei ${s.name}`} visits={sortVisits((visits ?? []).filter((v) => v.studentId === s.id))} schools={schools} locations={locations} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />}
+              {open.has(s.id) && <StudentVisits focusId={focus} title={`Besuche bei ${s.name}`} visits={sortVisits((visits ?? []).filter((v) => v.studentId === s.id))} schools={schools} locations={locations} onEdit={editVisit} onDelete={setDelVisit} />}
             </div>
             </Fragment>
           );
@@ -292,7 +298,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
             <span className="shrink-0 text-sm tabular-nums">{others.length}</span>
           </button>
           <Button variant="outline" onClick={() => setVisitDlg({})}><Plus className="size-4" aria-hidden />Eintrag</Button>
-          {open.has(OTHER) && <StudentVisits focusId={focus} title="Sonstige Dienstgeschäfte" visits={others} schools={schools} locations={locations} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />}
+          {open.has(OTHER) && <StudentVisits focusId={focus} title="Sonstige Dienstgeschäfte" visits={others} schools={schools} locations={locations} onEdit={editVisit} onDelete={setDelVisit} />}
         </div>}
       </div>
       <div className={cn("max-md:hidden", students.length === 0 && !showOther && "hidden")}>
@@ -342,7 +348,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
                 {open.has(s.id) && (
                   <TableRow className="bg-muted/50 hover:bg-muted/50">
                     <TableCell colSpan={4} className="whitespace-normal">
-                      <StudentVisits focusId={focus} title={`Besuche bei ${s.name}`} visits={sortVisits((visits ?? []).filter((v) => v.studentId === s.id))} schools={schools} locations={locations} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />
+                      <StudentVisits focusId={focus} title={`Besuche bei ${s.name}`} visits={sortVisits((visits ?? []).filter((v) => v.studentId === s.id))} schools={schools} locations={locations} onEdit={editVisit} onDelete={setDelVisit} />
                     </TableCell>
                   </TableRow>
                 )}
@@ -370,7 +376,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
             {showOther && open.has(OTHER) && (
               <TableRow className="bg-muted/50 hover:bg-muted/50">
                 <TableCell colSpan={4} className="whitespace-normal">
-                  <StudentVisits focusId={focus} title="Sonstige Dienstgeschäfte" visits={others} schools={schools} locations={locations} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />
+                  <StudentVisits focusId={focus} title="Sonstige Dienstgeschäfte" visits={others} schools={schools} locations={locations} onEdit={editVisit} onDelete={setDelVisit} />
                 </TableCell>
               </TableRow>
             )}
@@ -415,6 +421,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
         onDelete={(s) => { setEditing(null); askDelete(s); }}
       />
       <MultiDateDialog student={quick} onClose={() => setQuick(null)} onSaved={(id) => { setFlash(id); setTimeout(() => setFlash(null), 4200); }} onDetails={(s) => { setQuick(null); setVisitDlg({ studentId: s.id }); }} />
+      <MultiDateDialog student={quickEdit?.student ?? null} visit={quickEdit?.visit} onClose={() => setQuickEdit(null)} onSaved={(id) => { setFlash(id); setTimeout(() => setFlash(null), 4200); }} onDetails={(_, visit) => { setQuickEdit(null); if (visit) setVisitDlg({ visit }); }} />
       <Dialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
         <DialogContent>
           <DialogHeader>

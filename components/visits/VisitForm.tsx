@@ -199,6 +199,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
       return;
     }
     const v: Visit = {
+      ...visit,
       id: visit?.id ?? newId(),
       cycleId: data.cycleId,
       studentId: sid || undefined,
@@ -215,6 +216,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
       settledAt: visit?.settledAt,
       paidAt: visit?.paidAt,
       excluded: visit?.excluded,
+      gross: visit && visit.startTime === startTime && visit.endTime === endTime && sameAddress(visit.departure, departure.address) && sameAddress(visit.destination, destination) ? visit.gross : undefined,
     };
     const match = await findPlannedMatch(v.studentId, date, v.id);
     if (match) return setReplace({ v, matchId: match.id });
