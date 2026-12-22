@@ -239,7 +239,6 @@ export default function AbrechnungPage() {
             profile={data.profile}
             pages={pages}
             printDate={new Date().toISOString().slice(0, 10)}
-            period={period}
             onRowClick={cycle.active ? (id) => router.push(`/zyklus?besuch=${id}`) : undefined}
           />
         </FitSheet>

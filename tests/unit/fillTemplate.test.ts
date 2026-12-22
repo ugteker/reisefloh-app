@@ -46,3 +46,20 @@ describe("fillPage", () => {
     expect(await zip.file("xl/sharedStrings.xml")!.async("string")).not.toContain("Öykü");
   });
 });
+
+describe("fillPage calculation", () => {
+  const load = async (visits: Visit[]) => {
+    const tpl = readFileSync("public/template/rka.xlsx");
+    const [page] = paginate(visits);
+    const blob = await fillPage(tpl.buffer.slice(tpl.byteOffset, tpl.byteOffset + tpl.byteLength) as ArrayBuffer, profile, page);
+    return (await (await JSZip.loadAsync(await blob.arrayBuffer())).file("xl/worksheets/sheet1.xml")!.async("string"));
+  };
+
+  it("writes the payout as cached value and uses minute-exact allowance formulas on every row", async () => {
+    const sheet = await load([visit, { ...visit, id: "v2", date: "2026-06-23", startTime: "08:00", endTime: "19:00" }]);
+    // 32 km + 32 km car = 64 * 0.35, allowance 0 + 6
+    expect(sheet).toMatch(/<c r="N54"[^>]*><f>[^<]*<\/f><v>28.4<\/v>/);
+    expect(sheet).toMatch(/<c r="N18"[^>]*><f>[^<]*ROUND\(M18\*1440,0\)&lt;=ROUND\(\$L\$10\*1440,0\)/);
+    expect(sheet).not.toContain("M16&lt;=$K$10");
+  });
+});

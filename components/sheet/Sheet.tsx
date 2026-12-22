@@ -19,15 +19,18 @@ interface Props {
   profile: TeacherProfile;
   pages: SheetPage[];
   printDate: string; // ISO
-  period?: { from: string; to: string };
   /** makes filled rows clickable on screen */
   onRowClick?: (visitId: string) => void;
 }
 
-export function Sheet({ profile, pages, printDate, period, onRowClick }: Props) {
+export function Sheet({ profile, pages, printDate, onRowClick }: Props) {
   return (
     <div className="sheet-root">
-      {pages.map((page, i) => (
+      {pages.map((page, i) => {
+        // every page states the period of its own visits (they are sorted by date)
+        const dates = page.visits.map((v) => v.date).sort();
+        const period = dates.length ? `${dateDE(dates[0])} – ${dateDE(dates[dates.length - 1])}` : "";
+        return (
         <section className="sheet-page" key={i} aria-label={`Seite ${i + 1} von ${pages.length}`}>
           <div className="sheet-head">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -58,7 +61,7 @@ export function Sheet({ profile, pages, printDate, period, onRowClick }: Props) 
               <div className="line">
                 <Mark on={profile.accountKnown} /> bekanntes Konto <Mark on={!profile.accountKnown} /> neues Konto
               </div>
-              <div className="line"><span className="lbl">Abrechnungszeitraum: </span>{period ? `${dateDE(period.from)} – ${dateDE(period.to)}` : ""}</div>
+              <div className="line"><span className="lbl">Abrechnungszeitraum: </span>{period}</div>
               <div className="line"><span className="lbl">Bank: </span>{profile.bankName}</div>
               <div className="line"><span className="lbl">IBAN: </span>{profile.iban.replace(/(.{4})/g, "$1 ").trim()}</div>
               <div className="line"><span className="lbl">BIC: </span>{profile.bic}</div>
@@ -169,7 +172,8 @@ export function Sheet({ profile, pages, printDate, period, onRowClick }: Props) 
             <span>poststelle-dortmund@zfsl.nrw.de</span>
           </div>
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }

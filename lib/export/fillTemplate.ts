@@ -56,6 +56,29 @@ function fillHeader(xml: string, p: TeacherProfile): string {
   return cells.reduce((acc, [ref, v]) => setCell(acc, ref, v), xml);
 }
 
+/** Updates the cached result of a formula cell so viewers that don't recalculate (previews, phones) show the right numbers. */
+function setCached(xml: string, ref: string, value: number | string): string {
+  const re = new RegExp(`(<c r="${ref}")([^>]*?)>(<f[^>]*>[^<]*</f>|<f[^>]*/>)(?:<v[^>]*/>|<v[^>]*>[^<]*</v>)?</c>`);
+  if (!re.test(xml)) return xml;
+  return xml.replace(re, (_m, open: string, attrs: string, f: string) => {
+    const a = attrs.replace(/ t="[^"]*"/, "");
+    return typeof value === "number" ? `${open}${a}>${f}<v>${value}</v></c>` : `${open}${a} t="str">${f}<v xml:space="preserve">${esc(value)}</v></c>`;
+  });
+}
+
+/**
+ * The template's allowance formula is inconsistent (row 16 uses <=, the others <) and compares raw
+ * time fractions, so 8:00 h can flip to 6 EUR through floating point noise. Compare whole minutes, like the app.
+ */
+function fixAllowanceFormulas(xml: string): string {
+  for (let i = 0; i < 18; i++) {
+    const r = FIRST_ROW + 2 * i;
+    const f = `IF(M${r}=" "," ",IF(ROUND(M${r}*1440,0)&lt;=ROUND($K$10*1440,0),0,IF(ROUND(M${r}*1440,0)&lt;=ROUND($L$10*1440,0),$M$10,$N$10)))`;
+    xml = xml.replace(new RegExp(`(<c r="N${r}"[^>]*>)<f[^>]*>[^<]*</f>`), (_m, c: string) => `${c}<f>${f}</f>`);
+  }
+  return xml;
+}
+
 function fillRows(xml: string, page: SheetPage): string {
   page.visits.forEach((v, i) => {
     const r = FIRST_ROW + 2 * i;
@@ -78,7 +101,23 @@ function fillRows(xml: string, page: SheetPage): string {
       [`O${r}`, c.other || null],
     ];
     cells.forEach(([ref, val]) => (xml = setCell(xml, ref, val)));
+    xml = setCached(xml, `G${r}`, pass && v.passengerKm ? c.passengerComp : "");
+    xml = setCached(xml, `M${r}`, c.durationMin / 1440);
+    xml = setCached(xml, `N${r}`, c.allowance);
   });
+  const t = page.totals;
+  const cached: [string, number | string][] = [
+    ["G52", t.passengerComp],
+    ["H52", t.carKm || ""],
+    ["I52", t.twoWheelerKm || ""],
+    ["J52", t.publicTransport],
+    ["N52", t.allowance],
+    ["O52", t.other],
+    ["H53", t.carAmount],
+    ["I53", t.twoWheelerAmount],
+    ["N54", t.payout],
+  ];
+  cached.forEach(([ref, val]) => (xml = setCached(xml, ref, val)));
   // the template's first date cell holds TODAY(); blank it if the page has no visit
   return page.visits.length ? xml : setCell(xml, `A${FIRST_ROW}`, null);
 }
@@ -87,7 +126,7 @@ export async function fillPage(template: ArrayBuffer, profile: TeacherProfile, p
   const zip = await JSZip.loadAsync(template);
   const edit = async (path: string, fn: (s: string) => string) => zip.file(path, fn(await zip.file(path)!.async("string")));
 
-  await edit("xl/worksheets/sheet1.xml", (s) => fillRows(fillHeader(s, profile), page));
+  await edit("xl/worksheets/sheet1.xml", (s) => fillRows(fixAllowanceFormulas(fillHeader(s, profile)), page));
   await edit("xl/ctrlProps/ctrlProp1.xml", (s) => setChecked(s, profile.stillTeachingAtSchool));
   await edit("xl/ctrlProps/ctrlProp2.xml", (s) => setChecked(s, !profile.stillTeachingAtSchool));
   await edit("xl/drawings/vmlDrawing1.vml", (s) =>
