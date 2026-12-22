@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { de } from "date-fns/locale";
 import { format, parseISO } from "date-fns";
+import { CalendarDays, Clock, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { START_CHOICES, endForNewStart } from "@/lib/calc/calc";
@@ -141,22 +142,8 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
         <DialogDescription>Ein oder mehrere Tage anklicken. Die Schule ist schon eingetragen.</DialogDescription>
       </DialogHeader>
       <div className="grid gap-3">
-        {startItems.length > 1 && (
-          <div className="grid gap-1">
-            <Label htmlFor="qa-from">Abfahrt ab</Label>
-            <Select items={startItems} value={startId ?? null} onValueChange={(v) => setPicked(v as string)}>
-              <SelectTrigger id="qa-from" className="w-full"><SelectValue placeholder="Startort wählen" /></SelectTrigger>
-              <SelectContent>
-                {startItems.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {startId === OTHER && (
-              <SchoolSearch value={query} onChange={(q) => { setQuery(q); setOtherAddr(undefined); }} onPick={(n, a) => { setQuery(n); setOtherAddr(a); }} />
-            )}
-          </div>
-        )}
         <div className="flex items-center justify-between gap-3">
-          <Label htmlFor="qa-multi">Mehrere Tage auswählen</Label>
+          <Label htmlFor="qa-multi" className="gap-1.5"><CalendarDays className="size-4 text-muted-foreground" aria-hidden />Mehrere Tage auswählen</Label>
           <Switch
             id="qa-multi"
             checked={multi}
@@ -178,7 +165,7 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
           );
         })()}
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Beginn schnell wählen">
-          <span className="w-14 text-sm font-semibold">Beginn</span>
+          <span className="flex w-20 items-center gap-1.5 text-sm font-semibold"><Clock className="size-4 text-muted-foreground" aria-hidden />Beginn</span>
           {START_CHOICES.map((t) => (
             <Button key={t} type="button" size="sm" variant={s === t ? "default" : "outline"} onClick={() => { setEnd(endForNewStart(s, e, t, duration)); setStart(t); }}>
               {t}
@@ -218,6 +205,20 @@ function Body({ student, onClose, onDetails, onSaved }: { student: Student; onCl
               ))}
             </AlertDescription>
           </Alert>
+        )}
+        {startItems.length > 1 && (
+          <div className="grid gap-1">
+            <Label htmlFor="qa-from" className="gap-1.5"><MapPin className="size-4 text-muted-foreground" aria-hidden />Abfahrt ab</Label>
+            <Select items={startItems} value={startId ?? null} onValueChange={(v) => setPicked(v as string)}>
+              <SelectTrigger id="qa-from" className="w-full"><SelectValue placeholder="Startort wählen" /></SelectTrigger>
+              <SelectContent>
+                {startItems.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {startId === OTHER && (
+              <SchoolSearch value={query} onChange={(q) => { setQuery(q); setOtherAddr(undefined); }} onPick={(n, a) => { setQuery(n); setOtherAddr(a); }} />
+            )}
+          </div>
         )}
         <Button onClick={save} disabled={busy || !dates.length || !!timeError || (startId === OTHER && !otherAddr)}>
           {dates.length > 1 ? `${dates.length} Besuche speichern` : "Besuch speichern"}

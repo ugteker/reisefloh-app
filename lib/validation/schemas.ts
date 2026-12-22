@@ -44,6 +44,7 @@ export const MIN_DATE = "2022-01-01";
 export const visitSchema = z
   .object({
     date: date.refine((d) => d >= MIN_DATE, "Das Datum darf nicht vor dem 01.01.2022 liegen."),
+    endDate: date.optional(),
     purpose: purposeSchema,
     startTime: time,
     endTime: time,
@@ -58,7 +59,11 @@ export const visitSchema = z
     publicTransportCost: cost.optional(),
     otherCost: cost.optional(),
   })
-  .refine((v) => v.endTime > v.startTime, {
+  .refine((v) => !v.endDate || v.endDate > v.date, {
+    message: "Das Enddatum muss nach dem Beginn-Datum liegen.",
+    path: ["endDate"],
+  })
+  .refine((v) => !!v.endDate || v.endTime > v.startTime, {
     message: "Das Ende muss nach dem Beginn liegen.",
     path: ["endTime"],
   })

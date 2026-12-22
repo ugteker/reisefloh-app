@@ -1,6 +1,6 @@
 import { sortVisits } from "@/lib/db/visits";
 import { RATES } from "./rates";
-import { rowCalc, totals, type RowCalc, type Totals } from "./calc";
+import { rowCalc, sheetDays, totals, type RowCalc, type Totals } from "./calc";
 import type { Visit } from "@/lib/db/types";
 
 export interface SheetPage {
@@ -11,7 +11,7 @@ export interface SheetPage {
 
 /** Sorted by date then start time, 18 rows per page; each page carries its own totals. */
 export function paginate(visits: Visit[], perPage: number = RATES.rowsPerPage): SheetPage[] {
-  const sorted = sortVisits(visits);
+  const sorted = sortVisits(visits).flatMap(sheetDays);
   const pages: SheetPage[] = [];
   for (let i = 0; i < sorted.length; i += perPage) {
     const chunk = sorted.slice(i, i + perPage);

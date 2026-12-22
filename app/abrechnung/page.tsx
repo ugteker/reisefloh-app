@@ -90,7 +90,7 @@ export default function AbrechnungPage() {
       </div>
     );
 
-  const dates = selected.map((v) => v.date).sort();
+  const dates = selected.flatMap((v) => [v.date, v.endDate ?? v.date]).sort();
   const period = dates.length ? { from: dates[0], to: dates[dates.length - 1] } : undefined;
 
   // Bank details may have been skipped during setup; ask for them once the sheet is issued
@@ -200,7 +200,7 @@ export default function AbrechnungPage() {
                   {selected.map((v) => (
                     <li key={v.id} className="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-muted/50">
                       <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center">
-                        <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}</span>
+                        <span className="flex items-center gap-1.5 font-medium"><CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />{dateDE(v.date)}{v.endDate && ` – ${dateDE(v.endDate)}`}</span>
                         {v.studentId && names.get(v.studentId) && <span className="flex items-center gap-1.5"><User className="size-3.5 text-muted-foreground" aria-hidden />{names.get(v.studentId)}</span>}
                         <span className="flex items-center gap-1.5 text-muted-foreground"><Briefcase className="size-3.5" aria-hidden />{v.purpose}</span>
                         <span className="flex items-center gap-1.5 tabular-nums text-muted-foreground sm:ml-auto"><Route className="size-3.5" aria-hidden />{v.distanceKm ?? 0} km</span>
@@ -239,7 +239,6 @@ export default function AbrechnungPage() {
             profile={data.profile}
             pages={pages}
             printDate={new Date().toISOString().slice(0, 10)}
-            period={period}
             onRowClick={cycle.active ? (id) => router.push(`/zyklus?besuch=${id}`) : undefined}
           />
         </FitSheet>

@@ -49,7 +49,7 @@ export function AllVisits({ cycleId, onShowPeople, onExport }: { cycleId: string
             <li key={visit.id}>
               <Link href={`/besuche/${visit.id}`} className={cn("flex min-h-11 flex-col gap-2 rounded-lg border bg-background p-3 hover:bg-muted/50 sm:flex-row sm:items-center sm:gap-4", isToday && "border-primary/30 bg-primary/5")}>
                 <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <span className="font-medium">{format(parseISO(visit.date), "EEE, dd.MM.yyyy", { locale: de })}</span>
+                  <span className="font-medium">{format(parseISO(visit.date), "EEE, dd.MM.yyyy", { locale: de })}{visit.endDate && ` – ${format(parseISO(visit.endDate), "dd.MM.yyyy")}`}</span>
                   {isToday && <Badge variant="outline">Heute</Badge>}
                   {visit.startTime && <span>{visit.startTime} Uhr</span>}
                 </span>

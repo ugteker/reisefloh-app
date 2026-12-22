@@ -1,5 +1,6 @@
 "use client";
 
+import { Hourglass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DURATION_CHOICES, endForNewStart } from "@/lib/calc/calc";
 
@@ -9,7 +10,7 @@ const label = (min: number) => `${String(min / 60).replace(".", ",")} Std.`;
 export function DurationPicker({ start, end, onPick }: { start: string; end: string; onPick: (end: string) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Ende wählen">
-      <span className="w-14 text-sm font-semibold">Ende</span>
+      <span className="flex w-20 items-center gap-1.5 text-sm font-semibold"><Hourglass className="size-4 text-muted-foreground" aria-hidden />Ende</span>
       {DURATION_CHOICES.map((min) => {
         const e = start ? endForNewStart("", "", start, min) : null;
         if (start && !e) return null; // would run past midnight
