@@ -19,8 +19,24 @@ export function sameDayPrevious(visits: Visit[], date: string, startTime: string
 }
 
 export const listVisits = (cycleId: string) => db.visits.where("cycleId").equals(cycleId).toArray();
-export const saveVisit = (v: Visit) => db.visits.put(v);
-export const deleteVisit = (id: string) => db.visits.delete(id);
+async function assertEditable(visit: Visit | undefined) {
+  if (visit?.invoiceId && (await db.invoices.get(visit.invoiceId))?.completedAt) {
+    throw new Error("Dieser Besuch gehört zu einer abgeschlossenen Abrechnung. Bitte die Abrechnung zuerst wieder öffnen.");
+  }
+}
+
+export const saveVisit = (v: Visit) => db.transaction("rw", db.visits, db.invoices, async () => {
+  const current = await db.visits.get(v.id);
+  await assertEditable(current);
+  if (current?.invoiceId && (v.excluded || v.paidAt || !isPlanned(current) && isPlanned(v))) {
+    throw new Error("Bitte den Besuch zuerst aus der Abrechnung nehmen.");
+  }
+  return db.visits.put({ ...v, invoiceId: current?.invoiceId });
+});
+export const deleteVisit = (id: string) => db.transaction("rw", db.visits, db.invoices, async () => {
+  await assertEditable(await db.visits.get(id));
+  await db.visits.delete(id);
+});
 
 export interface NewVisitInput {
   studentId: string;
@@ -81,7 +97,7 @@ export async function createVisits(
   const skipped: string[] = [];
   const replaced: string[] = [];
   for (const date of [...new Set(input.dates)].sort()) {
-    if (existing.some((v) => v.date === date && !isPlanned(v))) {
+    if (existing.some((v) => v.date === date && (!isPlanned(v) || !!v.invoiceId))) {
       skipped.push(date);
       continue;
     }
@@ -116,23 +132,25 @@ export const todayISO = () => format(new Date(), "yyyy-MM-dd");
 /** Planned visit of the same student on the same day (a manual entry may replace it). */
 export async function findPlannedMatch(studentId: string | undefined, date: string, excludeId?: string) {
   if (!studentId) return undefined;
-  return (await db.visits.where("studentId").equals(studentId).toArray()).find((v) => isPlanned(v) && v.date === date && v.id !== excludeId);
+  return (await db.visits.where("studentId").equals(studentId).toArray()).find((v) => !v.invoiceId && isPlanned(v) && v.date === date && v.id !== excludeId);
 }
 
 /** Marks visits as handed in (date) or, with `undefined`, open again. */
 export const setSettled = (ids: string[], settledAt: string | undefined) =>
-  db.visits.where("id").anyOf(ids).modify((v) => {
-    v.settledAt = settledAt;
-  });
+  changeBillingFlags(ids, { settledAt });
 
 /** Takes visits out of the reimbursement (true) or, with false, puts them back. */
 export const setExcluded = (ids: string[], excluded: boolean) =>
-  db.visits.where("id").anyOf(ids).modify((v) => {
-    v.excluded = excluded || undefined;
-  });
+  changeBillingFlags(ids, { excluded: excluded || undefined });
 
 /** Marks visits as already settled elsewhere (date) or, with `undefined`, open again. */
 export const setPaid = (ids: string[], paidAt: string | undefined) =>
-  db.visits.where("id").anyOf(ids).modify((v) => {
-    v.paidAt = paidAt;
+  changeBillingFlags(ids, { paidAt });
+
+async function changeBillingFlags(ids: string[], patch: Partial<Visit>) {
+  await db.transaction("rw", db.visits, async () => {
+    const visits = await db.visits.where("id").anyOf(ids).toArray();
+    if (visits.some((v) => v.invoiceId)) throw new Error("Bitte den Abrechnungsstatus über die zugehörige Abrechnung ändern.");
+    await db.visits.where("id").anyOf(ids).modify(patch);
   });
+}

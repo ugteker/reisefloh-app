@@ -55,9 +55,10 @@ export function intakeOptions(today = new Date(), back = 1): string[] {
 
 /** Removes a cycle with its schools, students and visits; the newest remaining cycle becomes active. */
 export async function deleteCycle(id: string) {
-  await db.transaction("rw", db.cycles, db.schools, db.students, db.visits, db.calendarAliases, async () => {
+  await db.transaction("rw", [db.cycles, db.schools, db.students, db.visits, db.calendarAliases, db.invoices], async () => {
     const was = await db.cycles.get(id);
     await db.visits.where("cycleId").equals(id).delete();
+    await db.invoices.where("cycleId").equals(id).delete();
     await db.calendarAliases.where("studentId").anyOf(await db.students.where("cycleId").equals(id).primaryKeys()).delete();
     await db.students.where("cycleId").equals(id).delete();
     await db.schools.where("cycleId").equals(id).delete();

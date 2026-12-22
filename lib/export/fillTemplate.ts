@@ -122,11 +122,19 @@ function fillRows(xml: string, page: SheetPage): string {
   return page.visits.length ? xml : setCell(xml, `A${FIRST_ROW}`, null);
 }
 
-export async function fillPage(template: ArrayBuffer, profile: TeacherProfile, page: SheetPage): Promise<Blob> {
+export async function fillPage(template: ArrayBuffer, profile: TeacherProfile, page: SheetPage, printDate?: string): Promise<Blob> {
   const zip = await JSZip.loadAsync(template);
   const edit = async (path: string, fn: (s: string) => string) => zip.file(path, fn(await zip.file(path)!.async("string")));
 
-  await edit("xl/worksheets/sheet1.xml", (s) => fillRows(fixAllowanceFormulas(fillHeader(s, profile)), page));
+  await edit("xl/worksheets/sheet1.xml", (s) => {
+    let xml = fillRows(fixAllowanceFormulas(fillHeader(s, profile)), page);
+    const dates = page.visits.map((v) => v.date).sort();
+    if (dates.length) {
+      xml = setCached(xml, "D7", serial(dates[0]));
+      xml = setCached(xml, "D8", serial(dates.at(-1)!));
+    }
+    return printDate ? setCell(xml, "L8", serial(printDate)) : xml;
+  });
   await edit("xl/ctrlProps/ctrlProp1.xml", (s) => setChecked(s, profile.stillTeachingAtSchool));
   await edit("xl/ctrlProps/ctrlProp2.xml", (s) => setChecked(s, !profile.stillTeachingAtSchool));
   await edit("xl/drawings/vmlDrawing1.vml", (s) =>
@@ -151,11 +159,11 @@ export async function fillPage(template: ArrayBuffer, profile: TeacherProfile, p
 }
 
 /** One workbook per 18-row sheet page; several pages are bundled into a zip. */
-export async function exportXlsx(profile: TeacherProfile, pages: SheetPage[], baseName: string, templateUrl = "/template/rka.xlsx") {
+export async function exportXlsx(profile: TeacherProfile, pages: SheetPage[], baseName: string, templateUrl = "/template/rka.xlsx", printDate?: string) {
   const res = await fetch(templateUrl);
   if (!res.ok) throw new Error("Excel-Vorlage nicht gefunden");
   const template = await res.arrayBuffer();
-  const files = await Promise.all(pages.map((p) => fillPage(template, profile, p)));
+  const files = await Promise.all(pages.map((p) => fillPage(template, profile, p, printDate)));
   if (files.length === 1) return { name: `${baseName}.xlsx`, blob: files[0] };
   const bundle = new JSZip();
   files.forEach((f, i) => bundle.file(`${baseName}_Seite${i + 1}.xlsx`, f));

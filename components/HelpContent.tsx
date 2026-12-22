@@ -77,8 +77,10 @@ const guides = [
     icon: ClipboardList,
     steps: [
       "Öffnen Sie „Abrechnung“ und wählen Sie gegebenenfalls den gewünschten Durchgang.",
-      "Prüfen Sie noch einmal die Angaben. Drucken Sie die Abrechnung oder laden Sie sie als Excel-Datei herunter.",
-      "Markieren Sie die Besuche anschließend als abgerechnet. Unter „Bereits abgerechnet“ können Sie die Markierung rückgängig machen.",
+      "Starten Sie Ihre erste Abrechnung über „Abrechnung erstellen“. Weitere Entwürfe legen Sie mit „Neue Abrechnung“ in der Seitenleiste an. Es werden keine Besuche automatisch zugeordnet.",
+      "Wählen Sie unter „Besuche hinzufügen“ direkt im Entwurf die durchgeführten Besuche aus. Die Zuordnung wird sofort gespeichert. Jeder Besuch kann nur zu einer Abrechnung gehören; Abwählen entfernt nur die Zuordnung.",
+      "Prüfen Sie die Vorschau, drucken Sie die Abrechnung oder laden Sie sie als Excel-Datei herunter. Der Export allein schließt die Abrechnung nicht ab.",
+      "Markieren Sie nach dem Einreichen die gesamte Abrechnung als abgerechnet. Ihre Besuche erhalten einen verlinkten Hinweis in der LAA-Tabelle. Der gespeicherte Stand bleibt für spätere Exporte erhalten. Über „Wieder öffnen“ können Sie die Abrechnung erneut bearbeiten.",
     ],
   },
 ];
@@ -87,7 +89,7 @@ const questions = [
     {
       question: "Warum erscheint mein Besuch nicht in der Abrechnung?",
       icon: FileQuestion,
-      answer: "Die Abrechnung zeigt durchgeführte, noch nicht abgerechnete Besuche des gewählten Durchgangs. Geplante Besuche zählen, sobald ihr Termin vorbei ist. Bereits abgerechnete Besuche finden Sie unter „Bereits abgerechnet“.",
+      answer: "Unter „Noch nicht zugeordnet“ finden Sie durchgeführte Besuche ohne Abrechnung. Geplante Besuche erscheinen nach ihrem Termin. Bereits zugeordnete Besuche finden Sie in ihrem Entwurf oder unter „Abgerechnet“. Über „Nicht abrechnen“ ausgenommene Besuche können Sie in der Liste der nicht zugeordneten Besuche wieder freigeben.",
     },
     {
       question: "Warum kann ich nicht drucken oder die Excel-Datei herunterladen?",

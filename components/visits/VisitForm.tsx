@@ -33,6 +33,8 @@ import { TypedInput } from "./TypedInput";
 import { lastTimes, rememberTimes } from "@/lib/lastTimes";
 import { parseTime } from "@/lib/calc/parse";
 import { DistanceField } from "./DistanceField";
+import Link from "next/link";
+import { InvoiceBadge } from "@/components/cycle/InvoiceBadge";
 
 const NONE = "__none__";
 
@@ -76,11 +78,19 @@ export function VisitForm({ visit, copyOf, studentId, onDone, onDelete }: Props)
           db.visits.where("cycleId").equals(cycleId).toArray(),
         ])
       : [[], [], []];
-    return { profile, locations, cycleId, students, schools, visits: visits.filter((v) => isClaimed(v)) };
-  }, [visit?.cycleId]);
+    const invoice = visit?.invoiceId ? await db.invoices.get(visit.invoiceId) : undefined;
+    return { profile, locations, cycleId, students, schools, invoice, visits: visits.filter((v) => isClaimed(v)) };
+  }, [visit?.cycleId, visit?.invoiceId]);
 
   if (!data) return <p>Lädt …</p>;
   if (!data.cycleId) return <p>Bitte legen Sie zuerst Ihren Durchgang an.</p>;
+  if (data.invoice?.completedAt) return (
+    <div className="grid justify-items-start gap-3">
+      <InvoiceBadge invoiceId={data.invoice.id} />
+      <p className="text-sm text-muted-foreground">Dieser Besuch ist schreibgeschützt. Öffnen Sie zum Ändern zuerst die zugehörige Abrechnung wieder.</p>
+      <Button nativeButton={false} render={<Link href={`/abrechnung?invoice=${encodeURIComponent(data.invoice.id)}`} />}>Zur Abrechnung</Button>
+    </div>
+  );
   return <Inner key={visit?.id ?? copyOf?.id ?? "new"} data={{ ...data, cycleId: data.cycleId }}   visit={visit} copyOf={copyOf} studentId={studentId} onDone={onDone} onDelete={onDelete} />;
 }
 
@@ -208,7 +218,11 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
     };
     const match = await findPlannedMatch(v.studentId, date, v.id);
     if (match) return setReplace({ v, matchId: match.id });
-    await persist(v);
+    try {
+      await persist(v);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Speichern fehlgeschlagen.");
+    }
   }
 
   async function persist(v: Visit, replaceId?: string) {

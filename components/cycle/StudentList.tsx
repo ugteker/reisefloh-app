@@ -5,7 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useSearchParams } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
-import { ArrowUpDown, Briefcase, CalendarDays, ChevronDown, ChevronRight, Clock, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Route, School, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowUpDown, Briefcase, CalendarDays, ChevronDown, ChevronRight, Clock, FileDown, FileSpreadsheet, FileText, MapPin, Pencil, Plus, Route, School, Trash2, UserPlus, Users } from "lucide-react";
 import { PlanMenu } from "@/components/cycle/PlanMenu";
 import { grossText } from "@/lib/calendar/travel";
 import { downloadBlob, studentListDocx, studentListPdf, studentListXlsx } from "@/lib/export/studentList";
@@ -23,7 +23,8 @@ import { isPlanned } from "@/lib/calc/calc";
 import { countVisitsOfStudent, deleteStudent } from "@/lib/db/cycle";
 import { deleteVisit, sortVisits } from "@/lib/db/visits";
 import { precomputeDistances } from "@/lib/distance/precompute";
-import type { CourseCycle, Student, Visit } from "@/lib/db/types";
+import type { CourseCycle, School as SchoolType, StartLocation, Student, Visit } from "@/lib/db/types";
+import { addressKey } from "@/lib/distance/distance";
 import { DEFAULT_VISITS_PER_STUDENT } from "@/lib/calc/forecast";
 import { upcomingPlannedVisits } from "@/lib/export/visitSharing";
 import { MultiDateDialog } from "@/components/visits/MultiDateDialog";
@@ -32,6 +33,7 @@ import { RecalcDistanceButton } from "@/components/visits/RecalcDistanceButton";
 import { StudentDialog } from "./StudentDialog";
 import { ShareVisitsButton } from "./ShareVisitsButton";
 import { CalendarImportDialog } from "@/components/calendar/CalendarImportDialog";
+import { InvoiceBadge } from "./InvoiceBadge";
 
 /** Zooms briefly when the number changes (not on first render). */
 function PopCount({ n, of }: { n: number; of?: number }) {
@@ -47,28 +49,43 @@ function PopCount({ n, of }: { n: number; of?: number }) {
 const OTHER = "__other__";
 const sortItems = [{ value: "name", label: "Name" }, { value: "visit", label: "Nächster Termin" }];
 
-function StudentVisits({ title, visits, focusId, onEdit, onDelete }: { title: string; visits: Visit[]; focusId?: string; onEdit: (v: Visit) => void; onDelete: (v: Visit) => void }) {
+function StudentVisits({ title, visits, schools, locations, focusId, onEdit, onDelete }: { title: string; visits: Visit[]; schools: SchoolType[]; locations: StartLocation[]; focusId?: string; onEdit: (v: Visit) => void; onDelete: (v: Visit) => void }) {
   return (
     <div className="grid gap-2 pb-2 pl-5">
       <h3 className="text-sm font-medium">{title} ({visits.length})</h3>
-      {visits.length === 0 ? <p className="text-sm text-muted-foreground">Noch nichts eingetragen.</p> : <VisitRows visits={visits} focusId={focusId} onEdit={onEdit} onDelete={onDelete} />}
+      {visits.length === 0 ? <p className="text-sm text-muted-foreground">Noch nichts eingetragen.</p> : <VisitRows visits={visits} schools={schools} locations={locations} focusId={focusId} onEdit={onEdit} onDelete={onDelete} />}
     </div>
   );
 }
 
-function VisitRows({ visits, focusId, onEdit, onDelete }: { visits: Visit[]; focusId?: string; onEdit: (v: Visit) => void; onDelete: (v: Visit) => void }) {
+function VisitRows({ visits, schools, locations, focusId, onEdit, onDelete }: { visits: Visit[]; schools: SchoolType[]; locations: StartLocation[]; focusId?: string; onEdit: (v: Visit) => void; onDelete: (v: Visit) => void }) {
+  const invoices = useLiveQuery(() => db.invoices.toArray(), []);
   return (
     <ul className="grid gap-2">
-      {visits.map((v) => (
+      {visits.map((v) => {
+        const address = v.departure;
+        const key = addressKey(address);
+        const matches = (a: typeof address) => !!address.street && addressKey(a) === key;
+        const location = locations.find((l) => l.id === v.departureStartLocationId && matches(l.address))
+          ?? locations.find((l) => matches(l.address));
+        const school = schools.find((s) => matches(s.address));
+        const label = location?.name || school?.name || address.label || address.street || address.city || "Startort unbekannt";
+        const fullAddress = [address.street, [address.postcode, address.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+        const locked = !!v.invoiceId && (!invoices || !!invoices.find((i) => i.id === v.invoiceId)?.completedAt);
+        return (
         <li key={v.id} data-visit={v.id} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2", v.id === focusId && "border-primary ring-2 ring-primary/30")}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 [overflow-wrap:anywhere]">
             <span className="flex items-center gap-1.5 font-medium">
               <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
               {format(parseISO(v.date), "EEE, dd.MM.yyyy", { locale: de })}
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="hidden items-center gap-1.5 sm:flex">
               <Clock className="size-4 text-muted-foreground" aria-hidden />
               {v.startTime}–{v.endTime}
+            </span>
+            <span className="flex items-center gap-1.5" title={fullAddress || undefined}>
+              <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="sr-only">Abfahrt ab: </span>{label}
             </span>
             <span className="flex items-center gap-1.5">
               <Route className="size-4 text-muted-foreground" aria-hidden />
@@ -81,15 +98,16 @@ function VisitRows({ visits, focusId, onEdit, onDelete }: { visits: Visit[]; foc
             </span>
             {v.purpose !== "Unterrichtsbesuch" && <Badge variant="secondary">{v.purpose}</Badge>}
             {isPlanned(v) && <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning">geplant</Badge>}
-            <DeadlineBadge visit={v} />
+            {v.invoiceId && <InvoiceBadge invoiceId={v.invoiceId} />}
+            {(!v.invoiceId || !locked) && <DeadlineBadge visit={v} />}
             {v.gross && <p className="basis-full text-xs text-muted-foreground">{grossText(v.gross)}</p>}
           </div>
           <div className="flex items-center gap-1">
-            <Button size="icon-sm" variant="ghost" aria-label="Besuch bearbeiten" title="Bearbeiten" onClick={() => onEdit(v)}><Pencil className="size-4" aria-hidden /></Button>
-            <Button size="icon-sm" variant="ghost" className="text-destructive hover:text-destructive" aria-label="Besuch löschen" title="Besuch löschen, z. B. wenn er ausgefallen ist" onClick={() => onDelete(v)}><Trash2 className="size-4" aria-hidden /></Button>
+            <Button size="icon-sm" variant="ghost" disabled={locked} aria-label="Besuch bearbeiten" title={locked ? "Zum Bearbeiten die Abrechnung wieder öffnen" : "Bearbeiten"} onClick={() => onEdit(v)}><Pencil className="size-4" aria-hidden /></Button>
+            <Button size="icon-sm" variant="ghost" disabled={locked} className="text-destructive hover:text-destructive" aria-label="Besuch löschen" title={locked ? "Zum Löschen die Abrechnung wieder öffnen" : "Besuch löschen, z. B. wenn er ausgefallen ist"} onClick={() => onDelete(v)}><Trash2 className="size-4" aria-hidden /></Button>
           </div>
         </li>
-      ))}
+      ); })}
     </ul>
   );
 }
@@ -97,6 +115,7 @@ function VisitRows({ visits, focusId, onEdit, onDelete }: { visits: Visit[]; foc
 export function StudentList({ cycle }: { cycle: CourseCycle }) {
   const rawStudents = useLiveQuery(() => db.students.where("cycleId").equals(cycle.id).toArray(), [cycle.id]);
   const schools = useLiveQuery(() => db.schools.where("cycleId").equals(cycle.id).toArray(), [cycle.id]);
+  const locations = useLiveQuery(() => db.startLocations.toArray(), []);
   const visits = useLiveQuery(() => db.visits.where("cycleId").equals(cycle.id).toArray(), [cycle.id]);
   const [editing, setEditing] = useState<Student | null>(null);
   const [adding, setAdding] = useState(false);
@@ -137,7 +156,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
     });
 
   const students = rawStudents;
-  if (!students || !schools) return <div className="h-40 animate-pulse rounded-lg bg-muted" aria-label="Lädt" />;
+  if (!students || !schools || !locations) return <div className="h-40 animate-pulse rounded-lg bg-muted" aria-label="Lädt" />;
   const schoolOf = (id: string) => schools.find((s) => s.id === id);
   const schoolName = (id: string) => schoolOf(id)?.name ?? "–";
   const target = cycle.visitsPerStudent ?? DEFAULT_VISITS_PER_STUDENT;
@@ -257,7 +276,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
                 <Button size="icon" variant="outline" aria-label={`${s.name} bearbeiten`} onClick={() => setEditing(s)}><Pencil className="size-4" aria-hidden /></Button>
                 <ShareVisitsButton student={s} school={school} visits={shareVisits.get(s.id) ?? []} pastVisits={pastVisits.get(s.id)} />
               </div>
-              {open.has(s.id) && <StudentVisits focusId={focus} title={`Besuche bei ${s.name}`} visits={sortVisits((visits ?? []).filter((v) => v.studentId === s.id))} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />}
+              {open.has(s.id) && <StudentVisits focusId={focus} title={`Besuche bei ${s.name}`} visits={sortVisits((visits ?? []).filter((v) => v.studentId === s.id))} schools={schools} locations={locations} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />}
             </div>
             </Fragment>
           );
@@ -273,7 +292,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
             <span className="shrink-0 text-sm tabular-nums">{others.length}</span>
           </button>
           <Button variant="outline" onClick={() => setVisitDlg({})}><Plus className="size-4" aria-hidden />Eintrag</Button>
-          {open.has(OTHER) && <StudentVisits focusId={focus} title="Sonstige Dienstgeschäfte" visits={others} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />}
+          {open.has(OTHER) && <StudentVisits focusId={focus} title="Sonstige Dienstgeschäfte" visits={others} schools={schools} locations={locations} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />}
         </div>}
       </div>
       <div className={cn("max-md:hidden", students.length === 0 && !showOther && "hidden")}>
@@ -323,7 +342,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
                 {open.has(s.id) && (
                   <TableRow className="bg-muted/50 hover:bg-muted/50">
                     <TableCell colSpan={4} className="whitespace-normal">
-                      <StudentVisits focusId={focus} title={`Besuche bei ${s.name}`} visits={sortVisits((visits ?? []).filter((v) => v.studentId === s.id))} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />
+                      <StudentVisits focusId={focus} title={`Besuche bei ${s.name}`} visits={sortVisits((visits ?? []).filter((v) => v.studentId === s.id))} schools={schools} locations={locations} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />
                     </TableCell>
                   </TableRow>
                 )}
@@ -351,7 +370,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
             {showOther && open.has(OTHER) && (
               <TableRow className="bg-muted/50 hover:bg-muted/50">
                 <TableCell colSpan={4} className="whitespace-normal">
-                  <StudentVisits focusId={focus} title="Sonstige Dienstgeschäfte" visits={others} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />
+                  <StudentVisits focusId={focus} title="Sonstige Dienstgeschäfte" visits={others} schools={schools} locations={locations} onEdit={(v) => setVisitDlg({ visit: v })} onDelete={setDelVisit} />
                 </TableCell>
               </TableRow>
             )}
