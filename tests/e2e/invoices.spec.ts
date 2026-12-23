@@ -62,6 +62,15 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(amounts).toContainText("Fehlende Kilometer sind nicht enthalten.");
   await page.keyboard.press("Escape");
   const draftUrl = page.url();
+  await page.getByRole("button", { name: "Alle hinzufügen (3)", exact: true }).click();
+  const selectedVisits = page.getByRole("list", { name: "Besuche dieser Abrechnung" });
+  await expect(selectedVisits.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: /Alle hinzufügen/ })).toHaveCount(0);
+  await expect(selectedVisits.locator('[data-invoice-visit="planned"], [data-invoice-visit="excluded"]')).toHaveCount(0);
+  await page.reload();
+  await expect(selectedVisits.getByRole("listitem")).toHaveCount(3);
+  await page.getByRole("button", { name: "Alle abwählen", exact: true }).click();
+  await expect(candidates.getByRole("listitem")).toHaveCount(3);
   await candidates.locator('[data-invoice-visit="visit-0"]').getByText("Alex Beispiel", { exact: true }).click();
   await expect(page).toHaveURL(draftUrl);
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
@@ -164,8 +173,10 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   // Visits already owned by the first draft are absent from this invoice's inline list.
   await expect(candidates.getByRole("listitem")).toHaveCount(1);
   await expect(candidates.locator('[data-invoice-visit="visit-0"]')).toHaveCount(0);
-  await candidates.locator('[data-invoice-visit="visit-2"] input').click();
+  await page.getByRole("button", { name: "Alle hinzufügen (1)", exact: true }).click();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.locator('[data-invoice-visit="visit-2"]')).toBeVisible();
+  await expect(page.locator('[data-invoice-visit="visit-0"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Aktionen für Abrechnung 02", exact: true }).click();
   await page.getByRole("button", { name: "Als abgegeben markieren", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Als abgegeben markieren", exact: true }).click();
