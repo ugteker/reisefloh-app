@@ -84,7 +84,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await page.getByRole("dialog").getByRole("button", { name: "Als abgegeben markieren", exact: true }).click();
   await expect(page.getByRole("complementary", { name: "Abrechnungen" }).getByText("Abgegeben", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("checkbox")).toHaveCount(0);
-  await page.getByRole("button", { name: "Ausgeben", exact: true }).click();
+  await page.getByRole("button", { name: "Drucken", exact: true }).click();
   await expect(page.getByRole("region", { name: "Druckvorschau" }).getByText(/^Abgegeben am/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Als abgegeben markieren", exact: true })).not.toBeVisible();
   await page.getByRole("button", { name: "Zur Abrechnung", exact: true }).click();
@@ -127,9 +127,10 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await switcher.click();
   const drawer = page.getByRole("dialog", { name: "Meine Abrechnungen" });
   await expect(drawer).toBeVisible();
-  const bounds = await drawer.boundingBox();
-  expect(bounds).not.toBeNull();
-  expect(Math.abs(bounds!.y + bounds!.height - 844)).toBeLessThan(2);
+  await expect.poll(async () => {
+    const bounds = await drawer.boundingBox();
+    return bounds ? Math.abs(bounds.y + bounds.height - 844) : Infinity;
+  }).toBeLessThan(2);
   await expect(drawer.locator("[data-invoice-card] a > span:first-child")).toHaveText(["Abrechnung 01", "Abrechnung 02"]);
   await drawer.getByRole("link", { name: /Abrechnung 02/ }).click();
   await expect(drawer).not.toBeVisible();

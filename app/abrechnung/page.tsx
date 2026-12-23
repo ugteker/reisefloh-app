@@ -329,7 +329,7 @@ function InvoiceWorkspace() {
                 {completed ? (
                   <>
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole className="size-3.5" aria-hidden />Abrechnung und Exportdaten gespeichert</span>
-                    <Button size="lg" className="min-h-12 w-full gap-3 px-7 font-semibold sm:ml-auto sm:w-auto" disabled={busy || !selected.length || !!missing.length} onClick={openPreview}><FileOutput className="size-5" aria-hidden />Ausgeben<ArrowRight className="size-4" aria-hidden /></Button>
+                    <Button size="lg" className="min-h-12 w-full gap-3 px-7 font-semibold sm:ml-auto sm:w-auto" disabled={busy || !selected.length || !!missing.length} onClick={openPreview}><Printer className="size-5" aria-hidden />Drucken<ArrowRight className="size-4" aria-hidden /></Button>
                   </>
                 ) : (
                   <>
@@ -370,7 +370,7 @@ function InvoiceWorkspace() {
             <Button variant="ghost" size="sm" className="w-fit -ml-2" onClick={() => setPreview(false)}><ArrowLeft className="size-4" aria-hidden />Zur Abrechnung</Button>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="flex items-center gap-2 text-lg font-semibold"><FileCheck2 className="size-5 text-primary" aria-hidden />{completed ? "Erneut ausgeben" : "Prüfen & ausgeben"}</h2>
+                <h2 className="flex items-center gap-2 text-lg font-semibold"><FileCheck2 className="size-5 text-primary" aria-hidden />{completed ? "Drucken" : "Prüfen & ausgeben"}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">{invoiceTitle(invoice)} · {money(sum)} € · {pages.length} {pages.length === 1 ? "Blattseite" : "Blattseiten"}</p>
               </div>
               <div className="flex flex-wrap gap-2">
