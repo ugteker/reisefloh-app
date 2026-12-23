@@ -228,6 +228,13 @@ function InvoiceWorkspace() {
   function invoiceNavigation() {
     return (
       <>
+        <section aria-label="Beträge dieses Durchgangs" className="mb-4 rounded-lg border bg-muted/30 p-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div><p className="text-xs text-muted-foreground">Abgerechnet</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(invoicedTotal)} €</p></div>
+            <div><p className="text-xs text-muted-foreground">Noch offen · geschätzt</p><p className="mt-1 text-lg font-semibold tabular-nums">≈ {money(openTotal)} €</p></div>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Inklusive geplanter Besuche.{missingOpenDistance && " Fehlende Kilometer sind nicht enthalten."}</p>
+        </section>
         <Button className="mb-4 w-full justify-start" disabled={busy} onClick={() => newInvoice()}><Plus className="size-4" aria-hidden />Neue Abrechnung</Button>
         <div className="mb-6">
           {invoices.map((item) => {
@@ -372,13 +379,6 @@ function InvoiceWorkspace() {
             <DialogTitle>Meine Abrechnungen</DialogTitle>
             <DialogDescription>Abrechnung auswählen oder einen neuen Entwurf anlegen.</DialogDescription>
           </DialogHeader>
-          <section aria-label="Beträge dieses Durchgangs" className="rounded-lg border bg-muted/30 p-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div><p className="text-xs text-muted-foreground">Abgerechnet</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(invoicedTotal)} €</p></div>
-              <div><p className="text-xs text-muted-foreground">Noch offen · geschätzt</p><p className="mt-1 text-lg font-semibold tabular-nums">≈ {money(openTotal)} €</p></div>
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">Inklusive geplanter Besuche.{missingOpenDistance && " Fehlende Kilometer sind nicht enthalten."}</p>
-          </section>
           {invoiceNavigation()}
         </DialogContent>
       </Dialog>

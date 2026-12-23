@@ -45,6 +45,9 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(candidates.getByRole("listitem")).toHaveCount(3);
   await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Brutto fehlt", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" })).toHaveCount(0);
+  const sidebarAmounts = page.getByRole("complementary", { name: "Abrechnungen" }).getByRole("region", { name: "Beträge dieses Durchgangs" });
+  await expect(sidebarAmounts).toContainText("Abgerechnet0,00 €");
+  await expect(sidebarAmounts).toContainText("Noch offen · geschätzt≈ 49,00 €");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page).toHaveURL(/\/abrechnung\?invoice=/);
   await page.getByRole("button", { name: /Abrechnung auswählen/ }).click();
