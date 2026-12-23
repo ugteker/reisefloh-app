@@ -23,6 +23,15 @@ test("groups visits in persistent invoices, completes them as a unit and links b
         startTime: "08:00", endTime: "10:00", distanceKm: 40, distanceSource: "manual", passengers: 0, vehicle: "car",
       });
     }
+    const future = new Date();
+    future.setFullYear(future.getFullYear() + 1);
+    for (const [id, distanceKm, excluded] of [["planned", 20, false], ["missing", undefined, false], ["excluded", 40, true]] as const) {
+      store.put({
+        id, cycleId: "cycle", studentId: "alex", date: future.toLocaleDateString("sv-SE"),
+        purpose: "Unterrichtsbesuch", departure: home, destination: school,
+        startTime: "08:00", endTime: "10:00", distanceKm, excluded, passengers: 0, vehicle: "car",
+      });
+    }
     await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
     database.close();
   });
@@ -38,6 +47,13 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page).toHaveURL(/\/abrechnung\?invoice=/);
+  await page.getByRole("button", { name: /Abrechnung auswählen/ }).click();
+  const drawer = page.getByRole("dialog", { name: "Meine Abrechnungen" });
+  const amounts = drawer.getByRole("region", { name: "Beträge dieses Durchgangs" });
+  await expect(amounts).toContainText("Abgerechnet0,00 €");
+  await expect(amounts).toContainText("Noch offen · geschätzt≈ 49,00 €");
+  await expect(amounts).toContainText("Fehlende Kilometer sind nicht enthalten.");
+  await page.keyboard.press("Escape");
   const draftUrl = page.url();
   await candidates.locator('[data-invoice-visit="visit-0"]').getByText("Alex Beispiel", { exact: true }).click();
   await expect(page).toHaveURL(draftUrl);
@@ -94,6 +110,12 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(page.getByRole("button", { name: "Brutto berechnen", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Als abgegeben markieren", exact: true })).not.toBeVisible();
   await page.getByRole("button", { name: "Zur Abrechnung", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: /Abrechnung auswählen/ }).click();
+  await expect(amounts).toContainText("Abgerechnet28,00 €");
+  await expect(amounts).toContainText("Noch offen · geschätzt≈ 21,00 €");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   const invoiceUrl = page.url();
   await page.locator('[data-invoice-visit="visit-0"]').getByRole("link").click();
@@ -131,7 +153,6 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   const switcher = page.getByRole("button", { name: /^Abrechnung auswählen:/ });
   await expect(switcher).toContainText("Abrechnung 01 · Entwurf");
   await switcher.click();
-  const drawer = page.getByRole("dialog", { name: "Meine Abrechnungen" });
   await expect(drawer).toBeVisible();
   await expect.poll(async () => {
     const bounds = await drawer.boundingBox();

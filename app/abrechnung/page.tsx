@@ -99,6 +99,12 @@ function InvoiceWorkspace() {
   const km = pages.reduce((a, p) => a + p.totals.carKm + p.totals.twoWheelerKm, 0);
   const missing = selected.filter((v) => !v.distanceKm);
   const missingGross = selected.filter((v) => v.purpose === "Unterrichtsbesuch" && !v.gross);
+  const invoicedTotal = invoices.filter((item) => item.completedAt).reduce(
+    (sum, item) => sum + (item.snapshot?.pages ?? paginate(visitsOf(item))).reduce((pageSum, page) => pageSum + page.totals.payout, 0), 0,
+  );
+  const openVisits = cycleVisits.filter((v) => !v.settledAt && !v.paidAt && !v.excluded);
+  const openTotal = totals(openVisits.map(rowCalc)).payout;
+  const missingOpenDistance = openVisits.some((v) => !v.distanceKm);
   const names = invoice?.snapshot?.names ?? Object.fromEntries(data.students.map((s) => [s.id, s.name]));
   const profile = invoice?.snapshot?.profile ?? data.profile;
   const printDate = invoice?.snapshot?.printDate ?? todayISO();
@@ -366,6 +372,13 @@ function InvoiceWorkspace() {
             <DialogTitle>Meine Abrechnungen</DialogTitle>
             <DialogDescription>Abrechnung auswählen oder einen neuen Entwurf anlegen.</DialogDescription>
           </DialogHeader>
+          <section aria-label="Beträge dieses Durchgangs" className="rounded-lg border bg-muted/30 p-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div><p className="text-xs text-muted-foreground">Abgerechnet</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(invoicedTotal)} €</p></div>
+              <div><p className="text-xs text-muted-foreground">Noch offen · geschätzt</p><p className="mt-1 text-lg font-semibold tabular-nums">≈ {money(openTotal)} €</p></div>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Inklusive geplanter Besuche.{missingOpenDistance && " Fehlende Kilometer sind nicht enthalten."}</p>
+          </section>
           {invoiceNavigation()}
         </DialogContent>
       </Dialog>
