@@ -27,6 +27,8 @@ import { dateDE } from "@/lib/format";
 import type { Address, Student, Visit } from "@/lib/db/types";
 import { db } from "@/lib/db/db";
 import { SchoolSearch } from "@/components/cycle/SchoolSearch";
+import { defaultDuration, FALLBACK_DURATION } from "@/lib/calc/calc";
+import { teachingTimeWarning } from "@/lib/validation/warnings";
 
 const OTHER = "other";
 const LAST = "last";
@@ -70,7 +72,8 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
       db.visits.where("cycleId").equals(student.cycleId).toArray(),
     ]);
     const newest = [...visits].sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime))[0];
-    return { list: await listStartLocations(), def: (await getProfile()).defaultStartLocationId, own: own?.address, schools, visits, lastDate: newest?.date };
+    const profile = await getProfile();
+    return { list: await listStartLocations(), def: profile.defaultStartLocationId, standardDuration: defaultDuration(profile, "Unterrichtsbesuch") ?? FALLBACK_DURATION, own: own?.address, schools, visits, lastDate: newest?.date };
   }, [student.cycleId, student.schoolId]);
   // the day of the latest visit is preselected until the user clicks
   const dates = pickedDates ?? (visit ? [parseISO(visit.date)] : starts?.lastDate ? [parseISO(starts.lastDate)] : []);
@@ -98,6 +101,11 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
   const s = startTime;
   const e = endTime ?? endForNewStart("", "", s, duration) ?? "";
   const timeError = !s || !e ? "Bitte Beginn eingeben." : e <= s ? "Das Ende muss nach dem Beginn liegen." : "";
+  const durationMinutes = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3, 5);
+  const unchangedGross = !!visit?.gross && s === visit.startTime && e === visit.endTime;
+  const durationWarning = !unchangedGross && s && e && e > s && starts
+    ? teachingTimeWarning(durationMinutes(e) - durationMinutes(s), starts.standardDuration)
+    : undefined;
   const showEnd = !!visit || (dates.length > 0 && startChosen && !!s);
   const showDeparture = !!visit || (showEnd && endChosen && !timeError);
   const [chain, setChain] = useState<Record<string, Visit>>({});
@@ -263,6 +271,7 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
           </div>
         </details>
         {timeError && s && <p className="text-sm text-destructive">{timeError}</p>}
+        {durationWarning && <Alert className="border-warning/40 bg-warning/10"><AlertDescription>{durationWarning}</AlertDescription></Alert>}
         {showDeparture && Object.keys(shownChain).length > 0 && (
           <Alert>
             <AlertTitle>Schon ein Besuch am selben Tag</AlertTitle>

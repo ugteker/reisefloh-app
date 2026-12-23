@@ -34,6 +34,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(page.getByRole("heading", { name: "Abrechnung 01", exact: true })).toBeVisible();
   const candidates = page.getByRole("list", { name: "Besuche hinzufügen" });
   await expect(candidates.getByRole("listitem")).toHaveCount(3);
+  await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Brutto fehlt", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page).toHaveURL(/\/abrechnung\?invoice=/);
@@ -43,6 +44,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
   await candidates.locator('[data-invoice-visit="visit-1"] input').click();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("Brutto fehlt", { exact: true })).toBeVisible();
   await page.locator('[data-invoice-visit="visit-1"]').getByText("Alex Beispiel", { exact: true }).click();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
   await candidates.locator('[data-invoice-visit="visit-1"] input').click();
@@ -65,6 +67,8 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(page.getByRole("button", { name: "Excel herunterladen", exact: true })).not.toBeVisible();
   await page.getByRole("button", { name: "Abgeben", exact: true }).click();
   await expect(page.getByRole("region", { name: "Druckvorschau" })).toBeVisible();
+  await expect(page.getByRole("alert").getByText("Brutto-Zeiten für 2 Unterrichtsbesuche fehlen", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Brutto berechnen", exact: true })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Abrechnungen" })).not.toBeVisible();
   await expect(page.getByRole("button", { name: "Drucken / PDF", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Zur Abrechnung", exact: true }).click();
@@ -86,6 +90,8 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("checkbox")).toHaveCount(0);
   await page.getByRole("button", { name: "Drucken", exact: true }).click();
   await expect(page.getByRole("region", { name: "Druckvorschau" }).getByText(/^Abgegeben am/)).toBeVisible();
+  await expect(page.getByRole("alert").getByText(/bereits abgegeben/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Brutto berechnen", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Als abgegeben markieren", exact: true })).not.toBeVisible();
   await page.getByRole("button", { name: "Zur Abrechnung", exact: true }).click();
 

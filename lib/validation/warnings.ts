@@ -5,9 +5,19 @@ const minutes = (t: string) => {
   const [h, m] = t.split(":").map(Number);
   return h * 60 + m;
 };
+const durationText = (value: number) => {
+  const hours = Math.floor(value / 60);
+  const remainder = value % 60;
+  return [hours ? `${hours} Std.` : "", remainder ? `${remainder} Min.` : ""].filter(Boolean).join(" ");
+};
+
+export function teachingTimeWarning(duration: number, standardDuration: number): string | undefined {
+  if (standardDuration <= 0 || Math.abs(duration - standardDuration) <= standardDuration * 0.5) return;
+  return `Die eingegebene UB-Zeit (${durationText(duration)}) weicht deutlich von Ihrer Standarddauer (${durationText(standardDuration)}) ab. Bitte prüfen Sie, ob nur die reine Unterrichtsbesuchszeit eingetragen ist. Bruttozeiten passen Sie mit „Brutto berechnen“ an.`;
+}
 
 /** Non-blocking hints; never prevent saving. expectedKm = cached round trip for the chosen addresses. */
-export function visitWarnings(draft: Partial<Visit>, others: Visit[], expectedKm?: number): string[] {
+export function visitWarnings(draft: Partial<Visit>, others: Visit[], expectedKm?: number, standardDuration?: number): string[] {
   const out: string[] = [];
   if (draft.date) {
     const holiday = holidayName(draft.date);
@@ -21,6 +31,10 @@ export function visitWarnings(draft: Partial<Visit>, others: Visit[], expectedKm
     const d = minutes(draft.endTime) - minutes(draft.startTime);
     if (d > 12 * 60) out.push("Der Besuch dauert mehr als 12 Stunden. Stimmen die Uhrzeiten?");
     if (d < 20) out.push("Der Besuch dauert weniger als 20 Minuten. Stimmen die Uhrzeiten?");
+    if (draft.purpose === "Unterrichtsbesuch" && standardDuration && !draft.gross) {
+      const warning = teachingTimeWarning(d, standardDuration);
+      if (warning) out.push(warning);
+    }
     if (
       draft.date &&
       others.some((v) => v.id !== draft.id && v.date === draft.date && draft.startTime! < v.endTime && draft.endTime! > v.startTime)

@@ -28,4 +28,15 @@ describe("warnings", () => {
     expect(visitWarnings({ startTime: "08:00", endTime: "11:00", distanceKm: 401 }, [])).toHaveLength(1);
     expect(visitWarnings({ startTime: "08:00", endTime: "11:00", distanceKm: 100 }, [])).toHaveLength(0);
   });
+  it("warns when a teaching visit duration deviates more than 50% from its standard", () => {
+    const standard = 150;
+    const visit = { purpose: "Unterrichtsbesuch" as const, startTime: "08:00" };
+    expect(visitWarnings({ ...visit, endTime: "10:30" }, [], undefined, standard)).toEqual([]);
+    expect(visitWarnings({ ...visit, endTime: "09:15" }, [], undefined, standard)).toEqual([]);
+    expect(visitWarnings({ ...visit, endTime: "11:45" }, [], undefined, standard)).toEqual([]);
+    expect(visitWarnings({ ...visit, endTime: "09:14" }, [], undefined, standard).join(" ")).toContain("reine Unterrichtsbesuchszeit");
+    expect(visitWarnings({ ...visit, endTime: "11:46" }, [], undefined, standard).join(" ")).toContain("Brutto berechnen");
+    expect(visitWarnings({ ...visit, purpose: "Seminarveranstaltung", endTime: "13:00" }, [], undefined, standard)).toEqual([]);
+    expect(visitWarnings({ ...visit, endTime: "11:46", gross: { netStart: "08:00", netEnd: "10:30", driveMin: 20, prepMin: 15, postMin: 30 } }, [], undefined, standard)).toEqual([]);
+  });
 });
