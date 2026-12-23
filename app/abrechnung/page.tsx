@@ -168,7 +168,7 @@ function InvoiceWorkspace() {
           <span className="min-w-0">
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium">{visitName}</span>
-              {mode === "invoice" && v.purpose === "Unterrichtsbesuch" && !v.gross && <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning">Brutto fehlt</Badge>}
+              {(mode === "invoice" || mode === "available") && v.purpose === "Unterrichtsbesuch" && !v.gross && <Badge variant="outline" className="gap-1 border-warning/40 bg-warning/10 text-warning"><TriangleAlert className="size-3" aria-hidden />Brutto fehlt</Badge>}
             </span>
             <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
               <MapPin className="size-3 shrink-0" aria-hidden /><span className="truncate">Ab {departure(v)}</span><span className="shrink-0">· {v.distanceKm ?? "?"} km</span>
