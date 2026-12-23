@@ -171,8 +171,12 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
   );
   const expectedKm = cachedOneWay === undefined ? undefined : roundTripKm(cachedOneWay);
 
-  const draft: Partial<Visit> = { id: visit?.id, studentId: sid || undefined, date, endDate: endDate || undefined, startTime, endTime, distanceKm: num(km) };
-  const warnings = useMemo(() => visitWarnings(draft, visits, expectedKm), [draft.studentId, date, startTime, endTime, km, visits, expectedKm]); // eslint-disable-line react-hooks/exhaustive-deps
+  const standardVisitDuration = defaultDuration(profile, "Unterrichtsbesuch") ?? FALLBACK_DURATION;
+  const unchangedGross = visit?.gross && visit.startTime === startTime && visit.endTime === endTime && sameAddress(visit.departure, departure.address) && sameAddress(visit.destination, destination)
+    ? visit.gross
+    : undefined;
+  const draft: Partial<Visit> = { id: visit?.id, studentId: sid || undefined, date, endDate: endDate || undefined, purpose, startTime, endTime, distanceKm: num(km), gross: unchangedGross };
+  const warnings = useMemo(() => visitWarnings(draft, visits, expectedKm, standardVisitDuration), [draft.studentId, date, endDate, purpose, startTime, endTime, km, visits, expectedKm, standardVisitDuration]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

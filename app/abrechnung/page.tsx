@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Sheet } from "@/components/sheet/Sheet";
 import { StepBank } from "@/components/wizard/StepBank";
 import { DeadlineBanner } from "@/components/cycle/DeadlineBanner";
+import { GrossTimesButton } from "@/components/cycle/GrossTimesButton";
 import { db } from "@/lib/db/db";
 import { setActiveCycle } from "@/lib/db/cycle";
 import { getProfile } from "@/lib/db/profile";
@@ -97,6 +98,7 @@ function InvoiceWorkspace() {
   const sum = pages.reduce((a, p) => a + p.totals.payout, 0);
   const km = pages.reduce((a, p) => a + p.totals.carKm + p.totals.twoWheelerKm, 0);
   const missing = selected.filter((v) => !v.distanceKm);
+  const missingGross = selected.filter((v) => v.purpose === "Unterrichtsbesuch" && !v.gross);
   const names = invoice?.snapshot?.names ?? Object.fromEntries(data.students.map((s) => [s.id, s.name]));
   const profile = invoice?.snapshot?.profile ?? data.profile;
   const printDate = invoice?.snapshot?.printDate ?? todayISO();
@@ -164,7 +166,10 @@ function InvoiceWorkspace() {
         <span className="grid min-w-0 flex-1 gap-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-3">
           <span className="flex items-center gap-1.5 text-xs tabular-nums"><CalendarDays className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{dateDE(v.date)}{v.endDate && ` – ${dateDE(v.endDate)}`}</span>
           <span className="min-w-0">
-            <span className="font-medium">{visitName}</span>
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="font-medium">{visitName}</span>
+              {mode === "invoice" && v.purpose === "Unterrichtsbesuch" && !v.gross && <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning">Brutto fehlt</Badge>}
+            </span>
             <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
               <MapPin className="size-3 shrink-0" aria-hidden /><span className="truncate">Ab {departure(v)}</span><span className="shrink-0">· {v.distanceKm ?? "?"} km</span>
             </span>
@@ -378,6 +383,24 @@ function InvoiceWorkspace() {
                 <Button variant="outline" disabled={busy || !!missing.length} onClick={() => output("xlsx")}><FileSpreadsheet className="size-4" aria-hidden />Excel herunterladen</Button>
               </div>
             </div>
+            {missingGross.length > 0 && (
+              <Alert className="border-warning/40 bg-warning/10 print:hidden">
+                <TriangleAlert aria-hidden />
+                <AlertTitle>Brutto-Zeiten für {missingGross.length} {missingGross.length === 1 ? "Unterrichtsbesuch fehlt" : "Unterrichtsbesuche fehlen"}</AlertTitle>
+                <AlertDescription className="grid gap-3">
+                  <p>Die markierten Besuche enthalten noch keine Brutto-Anpassung (Abfahrt bis Rückkehr). Prüfen Sie vor dem Drucken, ob die reinen UB-Zeiten korrekt sind. Die Warnung verhindert den Druck nicht.</p>
+                  <ul className="grid gap-1">
+                    {missingGross.map((visit) => <li key={visit.id}>{dateDE(visit.date)} · {names[visit.studentId ?? ""] ?? visit.purpose}</li>)}
+                  </ul>
+                  {completed
+                    ? <p>Diese Abrechnung wurde bereits abgegeben; ihr gespeicherter Stand bleibt unverändert. Öffnen Sie sie erneut, wenn Sie Zeiten korrigieren müssen.</p>
+                    : <div className="grid gap-1">
+                        <GrossTimesButton cycleId={cycle.id} triggerClassName="w-fit" />
+                        <p className="text-xs">Der Rechner passt alle noch nicht eingereichten Besuche dieses Durchgangs an, nicht nur diese Abrechnung.</p>
+                      </div>}
+                </AlertDescription>
+              </Alert>
+            )}
             {!completed && <p className="text-xs text-muted-foreground">Prüfen Sie die Angaben vor der Ausgabe. Nach dem Einreichen markieren Sie die Abrechnung über das Aktionsmenü als abgegeben.</p>}
           </div>
           {preview ? <FitSheet><Sheet profile={profile} pages={pages} printDate={printDate} /></FitSheet> : <Sheet profile={profile} pages={pages} printDate={printDate} />}
