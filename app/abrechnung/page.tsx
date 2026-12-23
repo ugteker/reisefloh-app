@@ -106,6 +106,10 @@ function InvoiceWorkspace() {
     const paid = invoicePaidAt(item, cycleVisits) ? total : Math.round(totals(rows.filter((v) => paidIds.has(v.id)).map(rowCalc)).payout * 100);
     return { submitted: result.submitted + total - paid, paid: result.paid + paid };
   }, { submitted: 0, paid: 0 });
+  const inInvoiceTotal = invoices.filter((item) => !item.completedAt).reduce((sum, item) => {
+    const rows = cycleVisits.filter((visit) => visit.invoiceId === item.id);
+    return sum + Math.round(totals(rows.map(rowCalc)).payout * 100);
+  }, 0);
   const openVisits = cycleVisits.filter((v) => !v.settledAt && !v.paidAt && !v.excluded);
   const openTotal = totals(openVisits.map(rowCalc)).payout;
   const missingOpenDistance = openVisits.some((v) => !v.distanceKm);
@@ -237,6 +241,7 @@ function InvoiceWorkspace() {
       <>
         <section aria-label="Beträge dieses Durchgangs" className="mb-4 rounded-lg border bg-muted/30 p-3">
           <div className="grid grid-cols-2 gap-3">
+            <div><p className="text-xs text-muted-foreground">In Abrechnung</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(inInvoiceTotal / 100)} €</p></div>
             {amounts.submitted > 0 && <div><p className="text-xs text-muted-foreground">Abgegeben</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(amounts.submitted / 100)} €</p></div>}
             {amounts.paid > 0 && <div><p className="text-xs text-muted-foreground">Abgerechnet</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(amounts.paid / 100)} €</p></div>}
             <div><p className="text-xs text-muted-foreground">Noch offen · geschätzt</p><p className="mt-1 text-lg font-semibold tabular-nums">≈ {money(openTotal)} €</p></div>
