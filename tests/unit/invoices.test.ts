@@ -2,7 +2,7 @@ import Dexie from "dexie";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, SheetDB } from "@/lib/db/db";
 import { deleteAll, exportAll, importAll } from "@/lib/backup/backup";
-import { assignVisits, completeInvoice, createInvoice, deleteInvoice, reopenInvoice } from "@/lib/db/invoices";
+import { assignVisits, completeInvoice, createInvoice, deleteInvoice, invoicePaidAt, reopenInvoice, setInvoicePaid } from "@/lib/db/invoices";
 import { deleteVisit, saveVisit, setExcluded } from "@/lib/db/visits";
 import { deleteCycle } from "@/lib/db/cycle";
 import { forecast } from "@/lib/calc/forecast";
@@ -90,6 +90,31 @@ describe("invoices", () => {
     await saveVisit(visit("a", { distanceKm: 40 }));
     expect((await db.visits.get("a"))?.invoiceId).toBe(invoice.id);
     await completeInvoice(invoice.id);
+  });
+
+  it("records and reverses payment for a submitted invoice without changing its snapshot", async () => {
+    await db.visits.bulkAdd([visit("a"), visit("b")]);
+    const invoice = await createInvoice("c");
+    await assignVisits(invoice.id, ["a", "b"], true);
+    await expect(setInvoicePaid(invoice.id, true)).rejects.toThrow("Nur abgegebene");
+    await completeInvoice(invoice.id);
+    const submitted = (await db.invoices.get(invoice.id))!;
+    await setInvoicePaid(invoice.id, true);
+    expect(invoicePaidAt(submitted, await db.visits.toArray())).toBeTruthy();
+    expect((await db.visits.toArray()).every((v) => !!v.paidAt && !!v.settledAt)).toBe(true);
+    expect((await db.invoices.get(invoice.id))?.snapshot).toEqual(submitted.snapshot);
+    const backup = await exportAll();
+    await deleteAll();
+    await importAll(backup);
+    expect(invoicePaidAt(submitted, await db.visits.toArray())).toBeTruthy();
+    await db.visits.update("a", { paidAt: undefined });
+    expect(invoicePaidAt(submitted, await db.visits.toArray())).toBeUndefined();
+    await setInvoicePaid(invoice.id, false);
+    expect(invoicePaidAt(submitted, await db.visits.toArray())).toBeUndefined();
+    expect((await db.visits.toArray()).every((v) => !v.paidAt && !!v.settledAt)).toBe(true);
+    await setInvoicePaid(invoice.id, true);
+    await reopenInvoice(invoice.id);
+    expect((await db.visits.toArray()).every((v) => !v.paidAt && !v.settledAt && v.invoiceId === invoice.id)).toBe(true);
   });
 
   it("backs up invoices with their snapshots and removes them when the cycle is deleted", async () => {

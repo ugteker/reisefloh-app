@@ -46,14 +46,16 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Brutto fehlt", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" })).toHaveCount(0);
   const sidebarAmounts = page.getByRole("complementary", { name: "Abrechnungen" }).getByRole("region", { name: "Beträge dieses Durchgangs" });
-  await expect(sidebarAmounts).toContainText("Abgerechnet0,00 €");
+  await expect(sidebarAmounts.getByText("Abgerechnet", { exact: true })).toHaveCount(0);
+  await expect(sidebarAmounts.getByText("Abgegeben", { exact: true })).toHaveCount(0);
   await expect(sidebarAmounts).toContainText("Noch offen · geschätzt≈ 49,00 €");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page).toHaveURL(/\/abrechnung\?invoice=/);
   await page.getByRole("button", { name: /Abrechnung auswählen/ }).click();
   const drawer = page.getByRole("dialog", { name: "Meine Abrechnungen" });
   const amounts = drawer.getByRole("region", { name: "Beträge dieses Durchgangs" });
-  await expect(amounts).toContainText("Abgerechnet0,00 €");
+  await expect(amounts.getByText("Abgerechnet", { exact: true })).toHaveCount(0);
+  await expect(amounts.getByText("Abgegeben", { exact: true })).toHaveCount(0);
   await expect(amounts).toContainText("Noch offen · geschätzt≈ 49,00 €");
   await expect(amounts).toContainText("Fehlende Kilometer sind nicht enthalten.");
   await page.keyboard.press("Escape");
@@ -61,6 +63,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await candidates.locator('[data-invoice-visit="visit-0"]').getByText("Alex Beispiel", { exact: true }).click();
   await expect(page).toHaveURL(draftUrl);
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("In Abrechnung", { exact: true })).toBeVisible();
   await candidates.locator('[data-invoice-visit="visit-1"] input').click();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(2);
   await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("Brutto fehlt", { exact: true })).toBeVisible();
@@ -75,7 +78,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await page.getByRole("button", { name: "Im Durchgang anzeigen", exact: true }).click();
   await expect(page).toHaveURL(/\/zyklus\?besuch=visit-0$/);
   await expect(page.locator('[data-visit="visit-0"]:visible')).toBeVisible();
-  await page.getByRole("link", { name: "Abrechnung 01 · Entwurf", exact: true }).first().click();
+  await page.getByRole("link", { name: "Abrechnung 01 · In Abrechnung", exact: true }).first().click();
   await expect(page).toHaveURL(draftUrl);
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(2);
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -105,7 +108,8 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await page.getByRole("button", { name: "Als abgegeben markieren", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("heading")).toHaveText("Abrechnung 01 als abgegeben markieren?");
   await page.getByRole("dialog").getByRole("button", { name: "Als abgegeben markieren", exact: true }).click();
-  await expect(page.getByRole("complementary", { name: "Abrechnungen" }).getByText("Abgegeben", { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Abrechnungen" }).locator("[data-invoice-card]").getByText("Abgegeben", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("Abgegeben", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("checkbox")).toHaveCount(0);
   await page.getByRole("button", { name: "Drucken", exact: true }).click();
   await expect(page.getByRole("region", { name: "Druckvorschau" }).getByText(/^Abgegeben am/)).toBeVisible();
@@ -115,10 +119,25 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await page.getByRole("button", { name: "Zur Abrechnung", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: /Abrechnung auswählen/ }).click();
-  await expect(amounts).toContainText("Abgerechnet28,00 €");
+  await expect(amounts).toContainText("Abgegeben28,00 €");
   await expect(amounts).toContainText("Noch offen · geschätzt≈ 21,00 €");
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Aktionen für Abrechnung 01", exact: true }).click();
+  await page.getByRole("button", { name: "Zahlung erhalten", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Zahlung erhalten", exact: true }).click();
+  await expect(sidebarAmounts).toContainText("Abgerechnet28,00 €");
+  await expect(sidebarAmounts.getByText("Abgegeben", { exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("Abgerechnet", { exact: true })).toBeVisible();
+  await page.locator('[data-invoice-visit="visit-0"]').getByRole("link").click();
+  await expect(page).toHaveURL(/\/zyklus\?besuch=visit-0$/);
+  await page.getByRole("link", { name: "Abgerechnet · 01", exact: true }).first().click();
+  await expect(sidebarAmounts).toContainText("Abgerechnet28,00 €");
+  await page.getByRole("button", { name: "Aktionen für Abrechnung 01", exact: true }).click();
+  await page.getByRole("button", { name: "Zahlung zurücknehmen", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Zahlung zurücknehmen", exact: true }).click();
+  await expect(sidebarAmounts).toContainText("Abgegeben28,00 €");
+  await expect(sidebarAmounts.getByText("Abgerechnet", { exact: true })).toHaveCount(0);
 
   const invoiceUrl = page.url();
   await page.locator('[data-invoice-visit="visit-0"]').getByRole("link").click();
@@ -131,6 +150,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await page.getByRole("button", { name: "Wieder öffnen", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Wieder öffnen", exact: true }).click();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("checkbox")).toHaveCount(2);
+  await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("In Abrechnung", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Neue Abrechnung", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Abrechnung 02", exact: true })).toBeVisible();
   // Visits already owned by the first draft are absent from this invoice's inline list.

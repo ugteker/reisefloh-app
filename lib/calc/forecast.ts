@@ -26,6 +26,8 @@ export interface CycleForecast {
   total: Totals & { visits: number; km: number };
   /** Visits already settled or paid. */
   settled: Totals & { visits: number; km: number };
+  submitted: Totals & { visits: number; km: number };
+  paid: Totals & { visits: number; km: number };
   plannedVisits: number;
   doneVisits: number;
   remainingVisits: number;
@@ -75,6 +77,10 @@ export function forecast(
   const all = totals(visits.filter((v) => !v.excluded).map(rowCalc));
   const settledVisits = visits.filter((v) => v.settledAt || v.paidAt);
   const settledTotals = totals(settledVisits.map(rowCalc));
+  const submittedVisits = visits.filter((v) => v.settledAt && !v.paidAt && !v.excluded);
+  const paidVisits = visits.filter((v) => v.paidAt && !v.excluded);
+  const submittedTotals = totals(submittedVisits.map(rowCalc));
+  const paidTotals = totals(paidVisits.map(rowCalc));
   // past visits not yet settled or paid are still money to come, at their actual value
   const openTotals = totals(visits.filter((v) => !v.settledAt && !v.paidAt && !v.excluded).map(rowCalc));
   const scheduled = allVisits.filter((v) => isPlanned(v) && v.studentId);
@@ -82,6 +88,8 @@ export function forecast(
     perStudent,
     total: { ...all, visits: visits.length, km: all.carKm + all.twoWheelerKm },
     settled: { ...settledTotals, visits: settledVisits.length, km: settledTotals.carKm + settledTotals.twoWheelerKm },
+    submitted: { ...submittedTotals, visits: submittedVisits.length, km: submittedTotals.carKm + submittedTotals.twoWheelerKm },
+    paid: { ...paidTotals, visits: paidVisits.length, km: paidTotals.carKm + paidTotals.twoWheelerKm },
     plannedVisits: students.length * target,
     doneVisits,
     remainingVisits,

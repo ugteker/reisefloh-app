@@ -89,18 +89,19 @@ export function CostDashboard({ cycle }: { cycle: CourseCycle }) {
 
   return (
     <section aria-label="Kostenübersicht" className="grid gap-2 sm:grid-cols-2">
-      <Tile
-        label="Bisher abgerechnet"
+      {f.submitted.payout > 0 && <Tile
+        label="Abgegeben"
         Icon={Wallet}
         accent
-        value={`${money(f.settled.payout)} €`}
+        value={`${money(f.submitted.payout)} €`}
         hint={
           <>
-            <span>{visits(f.settled.visits)} · {f.settled.km} km</span>
-            {f.missingKm > 0 && <Fact Icon={TriangleAlert} className="text-destructive">{f.missingKm} ohne km</Fact>}
+            <span>{visits(f.submitted.visits)} · {f.submitted.km} km</span>
+            {f.submittedMissingKm > 0 && <Fact Icon={TriangleAlert} className="text-destructive">{f.submittedMissingKm} ohne km</Fact>}
           </>
         }
-      />
+      />}
+      {f.paid.payout > 0 && <Tile label="Abgerechnet" Icon={Wallet} accent value={`${money(f.paid.payout)} €`} hint={<><span>{visits(f.paid.visits)} · {f.paid.km} km</span>{f.paidMissingKm > 0 && <Fact Icon={TriangleAlert} className="text-destructive">{f.paidMissingKm} ohne km</Fact>}</>} />}
       <Tile
         label="Noch zu erwarten"
         Icon={TrendingUp}
