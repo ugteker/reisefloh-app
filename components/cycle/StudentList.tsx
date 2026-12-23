@@ -98,7 +98,7 @@ function VisitRows({ visits, schools, locations, focusId, onEdit, onDelete }: { 
             </span>
             {v.purpose !== "Unterrichtsbesuch" && <Badge variant="secondary">{v.purpose}</Badge>}
             {isPlanned(v) && <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning">geplant</Badge>}
-            {v.invoiceId && <InvoiceBadge invoiceId={v.invoiceId} />}
+            {v.invoiceId && <InvoiceBadge invoiceId={v.invoiceId} paidAt={v.paidAt} />}
             {(!v.invoiceId || !locked) && <DeadlineBadge visit={v} />}
             {v.gross && <p className="basis-full text-xs text-muted-foreground">{grossText(v.gross)}</p>}
           </div>

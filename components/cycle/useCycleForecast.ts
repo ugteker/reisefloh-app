@@ -27,6 +27,11 @@ export function useCycleForecast(cycle: CourseCycle) {
       costPerVisit[s.id] = oneWay === undefined ? null : estimateVisitCost(roundTripKm(oneWay), duration);
     }
     const target = cycle.visitsPerStudent ?? DEFAULT_VISITS_PER_STUDENT;
-    return { target, ...forecast(visits, students, target, costPerVisit, kmPerVisit), missingKm: visits.filter((v) => isClaimed(v) && (v.settledAt || v.paidAt) && !v.distanceKm).length };
+    return {
+      target,
+      ...forecast(visits, students, target, costPerVisit, kmPerVisit),
+      submittedMissingKm: visits.filter((v) => isClaimed(v) && v.settledAt && !v.paidAt && !v.excluded && !v.distanceKm).length,
+      paidMissingKm: visits.filter((v) => isClaimed(v) && v.paidAt && !v.excluded && !v.distanceKm).length,
+    };
   }, [cycle.id, cycle.visitsPerStudent]);
 }

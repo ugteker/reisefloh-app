@@ -106,7 +106,7 @@ export interface Visit {
   invoiceId?: Id;
   /** ISO date the visit was handed in for reimbursement; settled visits are not claimed again. */
   settledAt?: string;
-  /** ISO date the user marked the visit as already settled elsewhere; such visits are left out of the sheet, like settled ones. */
+  /** ISO date payment was marked received, or a legacy visit was marked settled elsewhere. */
   paidAt?: string;
   /** The user takes this visit out of every reimbursement; like paidAt it is left out of the sheet and the deadlines. */
   excluded?: boolean;

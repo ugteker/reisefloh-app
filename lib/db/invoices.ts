@@ -10,6 +10,23 @@ export const invoiceTitle = (invoice: Pick<Invoice, "number">) => `Abrechnung ${
 export const availableForInvoice = (v: Visit, now = new Date()) =>
   !v.invoiceId && !v.settledAt && !v.paidAt && !v.excluded && isClaimed(v, now);
 
+export function invoicePaidAt(invoice: Invoice, visits: Visit[]): string | undefined {
+  const owned = visits.filter((visit) => visit.invoiceId === invoice.id);
+  return invoice.completedAt && owned.length && owned.every((visit) => visit.paidAt)
+    ? owned.map((visit) => visit.paidAt!).sort().at(-1)
+    : undefined;
+}
+
+export async function setInvoicePaid(id: string, paid: boolean) {
+  await db.transaction("rw", db.invoices, db.visits, async () => {
+    const invoice = await db.invoices.get(id);
+    if (!invoice?.completedAt) throw new Error("Nur abgegebene Abrechnungen können als bezahlt markiert werden.");
+    const visits = await db.visits.where("invoiceId").equals(id).toArray();
+    if (!visits.length) throw new Error("Diese Abrechnung enthält keine Besuche.");
+    await db.visits.where("invoiceId").equals(id).modify({ paidAt: paid ? format(new Date(), "yyyy-MM-dd") : undefined });
+  });
+}
+
 async function draft(id: string) {
   const invoice = await db.invoices.get(id);
   if (!invoice) throw new Error("Abrechnung nicht gefunden.");

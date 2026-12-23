@@ -86,7 +86,7 @@ export function VisitForm({ visit, copyOf, studentId, onDone, onDelete }: Props)
   if (!data.cycleId) return <p>Bitte legen Sie zuerst Ihren Durchgang an.</p>;
   if (data.invoice?.completedAt) return (
     <div className="grid justify-items-start gap-3">
-      <InvoiceBadge invoiceId={data.invoice.id} />
+      <InvoiceBadge invoiceId={data.invoice.id} paidAt={(data.visits.find((v) => v.id === visit?.id) ?? visit)?.paidAt} />
       <p className="text-sm text-muted-foreground">Dieser Besuch ist schreibgeschützt. Öffnen Sie zum Ändern zuerst die zugehörige Abrechnung wieder.</p>
       <Button nativeButton={false} render={<Link href={`/abrechnung?invoice=${encodeURIComponent(data.invoice.id)}`} />}>Zur Abrechnung</Button>
     </div>
@@ -243,6 +243,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
 
   return (
     <form onSubmit={submit} className="grid max-w-2xl gap-5" noValidate>
+      {visit?.invoiceId && <InvoiceBadge invoiceId={visit.invoiceId} paidAt={visit.paidAt} />}
       <Section icon={CalendarDays} title="Termin" />
       <Field id="v-purpose" label="Anlass" error={errors.purpose}>
         <div id="v-purpose" role="radiogroup" aria-label="Anlass" className="grid gap-2 sm:grid-cols-3">

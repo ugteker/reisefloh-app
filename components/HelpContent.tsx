@@ -83,6 +83,7 @@ const guides = [
       "Wählen Sie „Abgeben“. Prüfen Sie das Formular und wählen Sie „Drucken / PDF“ oder „Excel herunterladen“. Der Export allein schließt die Abrechnung nicht ab.",
       "Vor dem Drucken markiert die Vorschau Unterrichtsbesuche ohne gespeicherte Brutto-Anpassung. „Brutto berechnen“ passt alle noch nicht eingereichten Besuche des Durchgangs an; die Warnung blockiert den Druck nicht.",
       "Nach dem Einreichen öffnen Sie das Aktionsmenü (drei Punkte) neben dem Status der Abrechnung und wählen „Als abgegeben markieren“. Die Abrechnung und ihre Besuche erhalten den Status „Abgegeben“. Der gespeicherte Stand bleibt über „Drucken“ verfügbar, einschließlich Excel-Download. Im Aktionsmenü können Sie die Abrechnung über „Wieder öffnen“ erneut bearbeiten.",
+      "Besuche in einem Entwurf heißen „In Abrechnung“. Nach dem Zahlungseingang wählen Sie im Aktionsmenü der abgegebenen Abrechnung „Zahlung erhalten“; die Abrechnung und ihre Besuche heißen dann „Abgerechnet“. Die Zahlungsmarkierung kann dort zurückgenommen werden.",
     ],
   },
 ];

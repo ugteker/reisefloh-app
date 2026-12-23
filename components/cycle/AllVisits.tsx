@@ -55,7 +55,7 @@ export function AllVisits({ cycleId, onShowPeople, onExport }: { cycleId: string
                 </span>
                 <span className="flex min-w-0 items-center gap-3 sm:flex-1">
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{visit.studentId ? (data.names.get(visit.studentId) ?? "Besuch") : "Besuch"}</span>
-                  <Badge variant="secondary">{visit.excluded ? "Nicht abgerechnet" : visit.paidAt ? "Abgerechnet" : visit.settledAt ? "Abgerechnet" : isPlanned(visit) ? "Geplant" : "Durchgeführt"}</Badge>
+                  <Badge variant="secondary">{visit.excluded ? "Nicht abgerechnet" : visit.paidAt ? "Abgerechnet" : visit.settledAt ? "Abgegeben" : visit.invoiceId ? "In Abrechnung" : isPlanned(visit) ? "Geplant" : "Durchgeführt"}</Badge>
                 </span>
               </Link>
             </li>

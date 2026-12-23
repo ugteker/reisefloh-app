@@ -19,7 +19,7 @@ import { GrossTimesButton } from "@/components/cycle/GrossTimesButton";
 import { db } from "@/lib/db/db";
 import { setActiveCycle } from "@/lib/db/cycle";
 import { getProfile } from "@/lib/db/profile";
-import { assignVisits, availableForInvoice, completeInvoice, createInvoice, deleteInvoice, invoiceTitle, reopenInvoice } from "@/lib/db/invoices";
+import { assignVisits, availableForInvoice, completeInvoice, createInvoice, deleteInvoice, invoicePaidAt, invoiceTitle, reopenInvoice, setInvoicePaid } from "@/lib/db/invoices";
 import { namedVisits } from "@/lib/db/invoiceMigration";
 import { setExcluded, todayISO } from "@/lib/db/visits";
 import type { Invoice, Visit } from "@/lib/db/types";
@@ -68,7 +68,7 @@ function InvoiceWorkspace() {
   }), []);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
-  const [confirm, setConfirm] = useState<"complete" | "reopen" | "delete">();
+  const [confirm, setConfirm] = useState<"complete" | "reopen" | "delete" | "paid" | "unpaid">();
   const [actionsOpen, setActionsOpen] = useState(false);
   const [visitActionsId, setVisitActionsId] = useState<string>();
   const [invoiceDrawerOpen, setInvoiceDrawerOpen] = useState(false);
@@ -99,9 +99,13 @@ function InvoiceWorkspace() {
   const km = pages.reduce((a, p) => a + p.totals.carKm + p.totals.twoWheelerKm, 0);
   const missing = selected.filter((v) => !v.distanceKm);
   const missingGross = selected.filter((v) => v.purpose === "Unterrichtsbesuch" && !v.gross);
-  const invoicedTotal = invoices.filter((item) => item.completedAt).reduce(
-    (sum, item) => sum + (item.snapshot?.pages ?? paginate(visitsOf(item))).reduce((pageSum, page) => pageSum + page.totals.payout, 0), 0,
-  );
+  const amounts = invoices.filter((item) => item.completedAt).reduce((result, item) => {
+    const rows = visitsOf(item);
+    const total = (item.snapshot?.pages ?? paginate(rows)).reduce((sum, page) => sum + Math.round(page.totals.payout * 100), 0);
+    const paidIds = new Set(cycleVisits.filter((v) => v.invoiceId === item.id && v.paidAt).map((v) => v.id));
+    const paid = invoicePaidAt(item, cycleVisits) ? total : Math.round(totals(rows.filter((v) => paidIds.has(v.id)).map(rowCalc)).payout * 100);
+    return { submitted: result.submitted + total - paid, paid: result.paid + paid };
+  }, { submitted: 0, paid: 0 });
   const openVisits = cycleVisits.filter((v) => !v.settledAt && !v.paidAt && !v.excluded);
   const openTotal = totals(openVisits.map(rowCalc)).payout;
   const missingOpenDistance = openVisits.some((v) => !v.distanceKm);
@@ -109,6 +113,8 @@ function InvoiceWorkspace() {
   const profile = invoice?.snapshot?.profile ?? data.profile;
   const printDate = invoice?.snapshot?.printDate ?? todayISO();
   const completed = !!invoice?.completedAt;
+  const paidAt = invoice ? invoicePaidAt(invoice, cycleVisits) : undefined;
+  const invoiceStatus = paidAt ? "Abgerechnet" : completed ? "Abgegeben" : "Entwurf";
   const url = (item?: Invoice) => item ? `/abrechnung?invoice=${encodeURIComponent(item.id)}` : `/abrechnung?cycle=${encodeURIComponent(cycle.id)}&view=unassigned`;
 
   async function run(action: () => Promise<unknown>) {
@@ -174,6 +180,7 @@ function InvoiceWorkspace() {
           <span className="min-w-0">
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium">{visitName}</span>
+              {mode === "invoice" && <Badge variant="secondary">{cycleVisits.find((visit) => visit.id === v.id)?.paidAt ? "Abgerechnet" : completed ? "Abgegeben" : "In Abrechnung"}</Badge>}
               {(mode === "invoice" || mode === "available") && v.purpose === "Unterrichtsbesuch" && !v.gross && <Badge variant="outline" className="gap-1 border-warning/40 bg-warning/10 text-warning"><TriangleAlert className="size-3" aria-hidden />Brutto fehlt</Badge>}
             </span>
             <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
@@ -230,7 +237,8 @@ function InvoiceWorkspace() {
       <>
         <section aria-label="Beträge dieses Durchgangs" className="mb-4 rounded-lg border bg-muted/30 p-3">
           <div className="grid grid-cols-2 gap-3">
-            <div><p className="text-xs text-muted-foreground">Abgerechnet</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(invoicedTotal)} €</p></div>
+            {amounts.submitted > 0 && <div><p className="text-xs text-muted-foreground">Abgegeben</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(amounts.submitted / 100)} €</p></div>}
+            {amounts.paid > 0 && <div><p className="text-xs text-muted-foreground">Abgerechnet</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(amounts.paid / 100)} €</p></div>}
             <div><p className="text-xs text-muted-foreground">Noch offen · geschätzt</p><p className="mt-1 text-lg font-semibold tabular-nums">≈ {money(openTotal)} €</p></div>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Inklusive geplanter Besuche.{missingOpenDistance && " Fehlende Kilometer sind nicht enthalten."}</p>
@@ -246,7 +254,7 @@ function InvoiceWorkspace() {
                   <span className="flex items-center justify-between gap-2 text-sm font-semibold">{invoiceTitle(item)}<ChevronRight className="size-4 text-muted-foreground" aria-hidden /></span>
                   <span className="mt-1 block text-xs text-muted-foreground">{periodOf(rows)}</span>
                   <span className="mt-3 flex justify-between gap-2 text-xs"><span className="text-muted-foreground">{rows.length} Besuche</span><strong className="tabular-nums">{money(itemPages.reduce((a, p) => a + p.totals.payout, 0))} €</strong></span>
-                  <Badge variant="outline" className={cn("mt-3 rounded-full", item.completedAt ? "border-success/30 bg-success/5 text-success" : "bg-muted/50 text-muted-foreground")}>{item.completedAt ? <><BadgeCheck className="size-3.5" aria-hidden />Abgegeben</> : "Entwurf"}</Badge>
+                  <Badge variant="outline" className={cn("mt-3 rounded-full", item.completedAt ? "border-success/30 bg-success/5 text-success" : "bg-muted/50 text-muted-foreground")}>{item.completedAt ? <><BadgeCheck className="size-3.5" aria-hidden />{invoicePaidAt(item, cycleVisits) ? "Abgerechnet" : "Abgegeben"}</> : "Entwurf"}</Badge>
                 </Link>
               </div>
             );
@@ -290,8 +298,8 @@ function InvoiceWorkspace() {
           {invoiceNavigation()}
         </aside>
         <section className="min-w-0 p-4 sm:p-6">
-          <Button variant="outline" className="mb-5 min-h-12 w-full justify-between px-3 lg:hidden" onClick={() => setInvoiceDrawerOpen(true)} aria-label={`Abrechnung auswählen: ${invoice ? `${invoiceTitle(invoice)}, ${completed ? "Abgegeben" : "Entwurf"}` : "Noch nicht zugeordnet"}`}>
-            <span className="truncate">{invoice ? `${invoiceTitle(invoice)} · ${completed ? "Abgegeben" : "Entwurf"}` : "Noch nicht zugeordnet"}</span><ChevronDown className="size-4 shrink-0" aria-hidden />
+          <Button variant="outline" className="mb-5 min-h-12 w-full justify-between px-3 lg:hidden" onClick={() => setInvoiceDrawerOpen(true)} aria-label={`Abrechnung auswählen: ${invoice ? `${invoiceTitle(invoice)}, ${invoiceStatus}` : "Noch nicht zugeordnet"}`}>
+            <span className="truncate">{invoice ? `${invoiceTitle(invoice)} · ${invoiceStatus}` : "Noch nicht zugeordnet"}</span><ChevronDown className="size-4 shrink-0" aria-hidden />
           </Button>
           {invoice ? (
             <>
@@ -300,14 +308,17 @@ function InvoiceWorkspace() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-2xl font-semibold">{invoiceTitle(invoice)}</h2>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className={cn("rounded-full", completed ? "border-success/30 bg-success/5 text-success" : "border-primary/20 text-primary")}>{completed ? <><BadgeCheck className="size-3.5" aria-hidden />Abgegeben</> : "Entwurf"}</Badge>
+                    <Badge variant="outline" className={cn("rounded-full", completed ? "border-success/30 bg-success/5 text-success" : "border-primary/20 text-primary")}>{completed && <BadgeCheck className="size-3.5" aria-hidden />}{invoiceStatus}</Badge>
                     <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
                       <PopoverTrigger render={<Button variant="ghost" size="icon-sm" disabled={busy} aria-label={`Aktionen für ${invoiceTitle(invoice)}`} title="Abgeben, wieder öffnen oder löschen" />}>
                         <MoreHorizontal className="size-4" aria-hidden />
                       </PopoverTrigger>
                       <PopoverContent align="end" className="grid w-64 gap-1 p-1">
                         {completed ? (
-                          <Button variant="ghost" className="justify-start" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm("reopen"); }}><RotateCcw className="size-4" aria-hidden />Wieder öffnen</Button>
+                          <>
+                            <Button variant="ghost" className="justify-start" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm(paidAt ? "unpaid" : "paid"); }}><BadgeCheck className="size-4" aria-hidden />{paidAt ? "Zahlung zurücknehmen" : "Zahlung erhalten"}</Button>
+                            <Button variant="ghost" className="justify-start" disabled={busy} onClick={() => { setActionsOpen(false); setConfirm("reopen"); }}><RotateCcw className="size-4" aria-hidden />Wieder öffnen</Button>
+                          </>
                         ) : (
                           <>
                             <Button variant="ghost" className="justify-start" disabled={busy || !selected.length || !!missing.length} onClick={() => { setActionsOpen(false); setConfirm("complete"); }}><BadgeCheck className="size-4" aria-hidden />Als abgegeben markieren</Button>
@@ -424,17 +435,18 @@ function InvoiceWorkspace() {
       <Dialog open={!!confirm} onOpenChange={(open) => !open && setConfirm(undefined)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{confirm === "complete" ? `${invoice ? invoiceTitle(invoice) : "Abrechnung"} als abgegeben markieren?` : confirm === "reopen" ? "Abrechnung wieder öffnen?" : "Entwurf löschen?"}</DialogTitle>
-            <DialogDescription>{confirm === "complete" ? `Nur nach dem Einreichen bestätigen. Diese Abrechnung mit ${selected.length} Besuchen wird als abgegeben markiert und schreibgeschützt. Angaben, Beträge und persönliche Daten werden für spätere Exporte gespeichert.` : confirm === "reopen" ? "Die Abrechnung wird wieder ein Entwurf. Die Besuche bleiben zugeordnet, gelten aber nicht mehr als abgegeben. Der gespeicherte Exportstand wird verworfen." : "Die Besuche bleiben erhalten und stehen anschließend wieder ohne Zuordnung zur Verfügung."}</DialogDescription>
+            <DialogTitle>{confirm === "complete" ? `${invoice ? invoiceTitle(invoice) : "Abrechnung"} als abgegeben markieren?` : confirm === "reopen" ? "Abrechnung wieder öffnen?" : confirm === "paid" ? "Zahlung erhalten?" : confirm === "unpaid" ? "Zahlung zurücknehmen?" : "Entwurf löschen?"}</DialogTitle>
+            <DialogDescription>{confirm === "complete" ? `Nur nach dem Einreichen bestätigen. Diese Abrechnung mit ${selected.length} Besuchen wird als abgegeben markiert und schreibgeschützt. Angaben, Beträge und persönliche Daten werden für spätere Exporte gespeichert.` : confirm === "reopen" ? `Die Abrechnung wird wieder ein Entwurf. Die Besuche bleiben zugeordnet, gelten aber nicht mehr als abgegeben. Der gespeicherte Exportstand wird verworfen.${paidAt ? " Die Zahlungsmarkierung wird ebenfalls entfernt." : ""}` : confirm === "paid" ? "Bestätigen Sie den Zahlungseingang für alle Besuche dieser Abrechnung. Der gespeicherte Exportstand bleibt unverändert." : confirm === "unpaid" ? "Die Besuche gelten wieder als abgegeben, aber noch nicht bezahlt." : "Die Besuche bleiben erhalten und stehen anschließend wieder ohne Zuordnung zur Verfügung."}</DialogDescription>
           </DialogHeader>
           <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setConfirm(undefined)}>Abbrechen</Button>
             <Button disabled={busy || !invoice} onClick={() => run(async () => {
               if (!invoice) return;
               if (confirm === "complete") { await completeInvoice(invoice.id); setPreview(false); }
               else if (confirm === "reopen") await reopenInvoice(invoice.id);
+              else if (confirm === "paid" || confirm === "unpaid") await setInvoicePaid(invoice.id, confirm === "paid");
               else { await deleteInvoice(invoice.id); navigate(url()); }
               setConfirm(undefined);
-            })}>{confirm === "complete" ? "Als abgegeben markieren" : confirm === "reopen" ? "Wieder öffnen" : "Entwurf löschen"}</Button>
+            })}>{confirm === "complete" ? "Als abgegeben markieren" : confirm === "reopen" ? "Wieder öffnen" : confirm === "paid" ? "Zahlung erhalten" : confirm === "unpaid" ? "Zahlung zurücknehmen" : "Entwurf löschen"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

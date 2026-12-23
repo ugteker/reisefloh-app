@@ -42,6 +42,8 @@ describe("forecast", () => {
   it("counts settled or paid visits as settled and leaves them out of what is still expected", () => {
     const f = forecast([{ ...v("1", "a", 100), settledAt: "2026-01-01" }, { ...v("2", "a", 50), paidAt: "2026-01-02" }, v("3", "a", 20)], students, 5, { a: 35, b: 20 });
     expect(f.settled).toMatchObject({ visits: 2, km: 150 });
+    expect(f.submitted).toMatchObject({ visits: 1, km: 100, payout: 35 });
+    expect(f.paid).toMatchObject({ visits: 1, km: 50, payout: 17.5 });
     expect(f.remainingPayout).toBeCloseTo(2 * 35 + 5 * 20 + 20 * 0.35);
   });
   it("leaves excluded visits out of all money but still counts them as done", () => {

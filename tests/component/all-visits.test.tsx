@@ -47,13 +47,26 @@ describe("AllVisits", () => {
     const rows = await screen.findAllByRole("listitem");
     expect(rows.map((row) => within(row).getByRole("link").getAttribute("href")))
       .toEqual(["/besuche/no-time", "/besuche/earlier", "/besuche/later"]);
-    expect(within(rows[0]).getByText("Abgerechnet")).toBeVisible();
+    expect(within(rows[0]).getByText("Abgegeben")).toBeVisible();
     expect(within(rows[0]).queryByText(/Uhr/)).not.toBeInTheDocument();
     expect(within(rows[1]).getByText("Alex Beispiel")).toBeVisible();
     expect(within(rows[1]).getByText("Durchgeführt")).toBeVisible();
     expect(within(rows[2]).getByText("Sam Muster")).toBeVisible();
     expect(within(rows[2]).getByText("Geplant")).toBeVisible();
     expect(screen.getAllByText("Heute")).toHaveLength(3);
+  });
+
+  it("distinguishes draft, submitted and paid visits", async () => {
+    await db.visits.bulkAdd([
+      visit("draft", { invoiceId: "draft", date: "2025-01-01" }),
+      visit("submitted", { invoiceId: "submitted", settledAt: "2025-02-01", date: "2025-01-02" }),
+      visit("paid", { invoiceId: "paid", settledAt: "2025-02-01", paidAt: "2025-03-01", date: "2025-01-03" }),
+    ]);
+    render(<AllVisits cycleId="cycle" onShowPeople={vi.fn()} />);
+    const rows = await screen.findAllByRole("listitem");
+    expect(within(rows[0]).getByText("In Abrechnung")).toBeVisible();
+    expect(within(rows[1]).getByText("Abgegeben")).toBeVisible();
+    expect(within(rows[2]).getByText("Abgerechnet")).toBeVisible();
   });
 
   it("updates when the cycle changes and offers a way back when empty", async () => {
