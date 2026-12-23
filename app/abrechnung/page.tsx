@@ -356,6 +356,7 @@ function InvoiceWorkspace() {
                 <details key={invoice.id} open className="mt-5 rounded-lg border border-primary/20 p-4">
                   <summary className="cursor-pointer text-sm font-medium">Besuche hinzufügen ({available.length})</summary>
                   <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Anklicken ordnet den Besuch direkt diesem Entwurf zu. Besuche anderer Abrechnungen werden nicht angeboten.</p>
+                  {available.length > 0 && <Button size="sm" variant="outline" className="mt-3" disabled={busy} onClick={() => run(() => assignVisits(invoice.id, available.map((v) => v.id), true))}>Alle hinzufügen ({available.length})</Button>}
                   {available.length ? <ul className="mt-2" aria-label="Besuche hinzufügen">{available.map((v) => visitRow(v, "available"))}</ul> : <p className="mt-4 text-sm text-muted-foreground">Keine weiteren durchgeführten Besuche verfügbar.</p>}
                 </details>
               )}
