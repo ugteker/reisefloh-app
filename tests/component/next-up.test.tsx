@@ -34,6 +34,19 @@ describe("NextUp", () => {
 
   afterEach(() => cleanup());
 
+  it("shows a non-interactive example until an upcoming visit is planned", async () => {
+    render(<NextUp cycleId="cycle" onShowAll={vi.fn()} />);
+    const section = await screen.findByRole("region", { name: "Als Nächstes" });
+    expect(within(section).getByText("Beispiel")).toBeVisible();
+    expect(within(section).getByText(/Noch keine kommenden Besuche geplant/)).toBeVisible();
+    expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(section).queryByRole("link")).not.toBeInTheDocument();
+
+    await db.visits.add(visit(1));
+    await waitFor(() => expect(within(section).queryByText("Beispiel")).not.toBeInTheDocument());
+    expect(within(section).getByRole("link", { name: /01\.01\./ })).toHaveAttribute("href", "/besuche/visit-1");
+  });
+
   it("shows three visits by default and expands to all future visits via a handle", async () => {
     await db.visits.bulkAdd(Array.from({ length: 8 }, (_, i) => visit(i + 1)));
     const user = userEvent.setup();

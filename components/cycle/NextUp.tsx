@@ -79,7 +79,7 @@ function DayProgress({ progress }: { progress: NonNullable<ReturnType<typeof vis
   );
 }
 
-/** Upcoming planned visits with a route link; renders nothing when none are due. */
+/** Upcoming planned visits with a route link, or an example when none are due. */
 export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: () => void }) {
   const [now, setNow] = useState(() => new Date());
   const [expanded, setExpanded] = useState(false);
@@ -143,7 +143,29 @@ export function NextUp({ cycleId, onShowAll }: { cycleId: string; onShowAll?: ()
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weatherKey]);
-  if (!data?.next.length) return null;
+  if (!data) return null;
+  if (!data.next.length) return (
+    <section aria-label="Als Nächstes">
+      <Card size="sm" className="shadow-md">
+        <CardContent className="grid gap-3">
+          <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4 text-muted-foreground" aria-hidden />Als Nächstes</h2>
+          <p className="text-sm text-muted-foreground">Noch keine kommenden Besuche geplant. Tragen Sie Termine frühzeitig ein und sehen Sie hier Ihre nächsten Besuche, Route und – soweit verfügbar – Abfahrtszeit und Wetter.</p>
+          <div className="grid gap-2 rounded-md border border-dashed bg-muted/30 p-3 text-sm text-muted-foreground">
+            <span className="text-xs font-medium">Beispiel</span>
+            <div className="flex items-center gap-3">
+              <span className="grid min-w-12 justify-items-center rounded-md bg-muted py-1 leading-tight font-semibold">Di<small className="text-[10px] font-normal">15.03.</small></span>
+              <span className="min-w-0"><span className="block font-medium">Alex Beispiel · 09:00</span><span className="block text-xs">Beispielschule</span></span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              <span className="flex items-center gap-1"><Car className="size-3.5" aria-hidden />Abfahrt 08:15</span>
+              <span className="flex items-center gap-1"><Navigation className="size-3.5" aria-hidden />Route</span>
+              <span className="flex items-center gap-1"><CloudSun className="size-3.5" aria-hidden />Wetter</span>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </section>
+  );
   const shownWeather = weather?.key === weatherKey ? weather.value : undefined;
   const WeatherIcon = shownWeather ? WEATHER_ICONS[describeWeather(shownWeather.code).kind] : undefined;
   const shown = data.next.slice(0, expanded ? data.next.length : UPCOMING_COLLAPSED);

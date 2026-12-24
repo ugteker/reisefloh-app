@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeft, ArrowRight, BadgeCheck, Ban, CalendarDays, CalendarRange, ChevronDown, ChevronRight, FileCheck2, FileOutput, FileSpreadsheet, Inbox, Info, LockKeyhole, MapPin, MoreHorizontal, Plus, Printer, Receipt, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Ban, CalendarDays, CalendarRange, ChevronDown, ChevronRight, CircleCheck, Clock, FileCheck2, FileOutput, FileSpreadsheet, Inbox, Info, ListChecks, LockKeyhole, MapPin, MoreHorizontal, Plus, Printer, Receipt, RotateCcw, Send, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -241,10 +241,10 @@ function InvoiceWorkspace() {
       <>
         <section aria-label="Beträge dieses Durchgangs" className="mb-4 rounded-lg border bg-muted/30 p-3">
           <div className="grid grid-cols-2 gap-3">
-            <div><p className="text-xs text-muted-foreground">In Abrechnung</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(inInvoiceTotal / 100)} €</p></div>
-            {amounts.submitted > 0 && <div><p className="text-xs text-muted-foreground">Abgegeben</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(amounts.submitted / 100)} €</p></div>}
-            {amounts.paid > 0 && <div><p className="text-xs text-muted-foreground">Abgerechnet</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(amounts.paid / 100)} €</p></div>}
-            <div><p className="text-xs text-muted-foreground">Noch offen · geschätzt</p><p className="mt-1 text-lg font-semibold tabular-nums">≈ {money(openTotal)} €</p></div>
+            <div><p className="flex items-center gap-1 text-xs text-muted-foreground"><Receipt className="size-3.5 shrink-0" aria-hidden />In Abrechnung</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(inInvoiceTotal / 100)} €</p></div>
+            {amounts.submitted > 0 && <div><p className="flex items-center gap-1 text-xs text-muted-foreground"><Send className="size-3.5 shrink-0" aria-hidden />Abgegeben</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(amounts.submitted / 100)} €</p></div>}
+            {amounts.paid > 0 && <div><p className="flex items-center gap-1 text-xs text-muted-foreground"><CircleCheck className="size-3.5 shrink-0" aria-hidden />Abgerechnet</p><p className="mt-1 text-lg font-semibold tabular-nums">{money(amounts.paid / 100)} €</p></div>}
+            <div><p className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="size-3.5 shrink-0" aria-hidden />Noch offen · geschätzt</p><p className="mt-1 text-lg font-semibold tabular-nums">≈ {money(openTotal)} €</p></div>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Inklusive geplanter Besuche.{missingOpenDistance && " Fehlende Kilometer sind nicht enthalten."}</p>
         </section>
@@ -339,14 +339,14 @@ function InvoiceWorkspace() {
                 {invoice.legacy && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Aus bisherigen Einzelmarkierungen übernommen, nach Abrechnungsdatum gruppiert. Die ursprüngliche Zusammenstellung ist nicht bekannt.</p>}
                 <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t pt-4">
                   <div>
-                    <p className="text-xs text-muted-foreground">Auszahlungsbetrag</p>
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="size-3.5 shrink-0" aria-hidden />Auszahlungsbetrag</p>
                     <p className="mt-1 text-3xl font-semibold tabular-nums">{money(sum)} <span className="text-xl font-normal text-muted-foreground">€</span></p>
                     <p className="mt-2 text-xs text-muted-foreground">{selected.length} Besuche · {km} km · {pages.length} {pages.length === 1 ? "Blattseite" : "Blattseiten"}</p>
                   </div>
                 </div>
               </div>
               <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">Besuche in dieser Abrechnung</h3>
+                <h3 className="flex items-center gap-2 text-sm font-semibold"><ListChecks className="size-4 shrink-0 text-muted-foreground" aria-hidden />Besuche in dieser Abrechnung</h3>
                 {!completed && selected.length > 0 && <Button size="xs" variant="ghost" disabled={busy} onClick={() => run(() => assignVisits(invoice.id, selected.map((v) => v.id), false))}>Alle abwählen</Button>}
               </div>
               <p className="mt-2 text-xs text-muted-foreground">{completed ? `Abgegeben am ${dateDE(invoice.completedAt!)}. Gespeicherter Stand, schreibgeschützt.` : "Abwählen entfernt nur die Zuordnung. Der Besuch bleibt erhalten."}</p>
@@ -356,7 +356,7 @@ function InvoiceWorkspace() {
                 <details key={invoice.id} open className="mt-5 rounded-lg border border-primary/20 p-4">
                   <summary className="cursor-pointer text-sm font-medium">Besuche hinzufügen ({available.length})</summary>
                   <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Anklicken ordnet den Besuch direkt diesem Entwurf zu. Besuche anderer Abrechnungen werden nicht angeboten.</p>
-                  {available.length > 0 && <Button size="sm" variant="outline" className="mt-3" disabled={busy} onClick={() => run(() => assignVisits(invoice.id, available.map((v) => v.id), true))}>Alle hinzufügen ({available.length})</Button>}
+                  {available.length > 0 && <Button size="sm" variant="outline" className="mt-3" disabled={busy} onClick={() => run(() => assignVisits(invoice.id, available.map((v) => v.id), true))}><Plus className="size-4" aria-hidden />Alle hinzufügen ({available.length})</Button>}
                   {available.length ? <ul className="mt-2" aria-label="Besuche hinzufügen">{available.map((v) => visitRow(v, "available"))}</ul> : <p className="mt-4 text-sm text-muted-foreground">Keine weiteren durchgeführten Besuche verfügbar.</p>}
                 </details>
               )}
