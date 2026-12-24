@@ -48,8 +48,10 @@ describe("AllVisits", () => {
     expect(rows.map((row) => within(row).getByRole("link").getAttribute("href")))
       .toEqual(["/besuche/no-time", "/besuche/earlier", "/besuche/later"]);
     expect(within(rows[0]).getByText("Abgegeben")).toBeVisible();
+    expect(within(rows[0]).getByText("Dauer: unbekannt")).toBeVisible();
     expect(within(rows[0]).queryByText(/Uhr/)).not.toBeInTheDocument();
     expect(within(rows[1]).getByText("Alex Beispiel")).toBeVisible();
+    expect(within(rows[1]).getByText("Dauer: 0:01 h")).toBeVisible();
     expect(within(rows[1]).getByText("Durchgeführt")).toBeVisible();
     expect(within(rows[2]).getByText("Sam Muster")).toBeVisible();
     expect(within(rows[2]).getByText("Geplant")).toBeVisible();
@@ -67,6 +69,16 @@ describe("AllVisits", () => {
     expect(within(rows[0]).getByText("In Abrechnung")).toBeVisible();
     expect(within(rows[1]).getByText("Abgegeben")).toBeVisible();
     expect(within(rows[2]).getByText("Abgerechnet")).toBeVisible();
+  });
+
+  it("shows adjusted gross duration and rejects incomplete or reversed times", async () => {
+    await db.visits.bulkAdd([
+      visit("gross", { startTime: "07:15", endTime: "10:45", gross: { netStart: "08:00", netEnd: "10:00", driveMin: 15, prepMin: 30, postMin: 30 } }),
+      visit("reversed", { startTime: "10:00", endTime: "09:00" }),
+    ]);
+    render(<AllVisits cycleId="cycle" onShowPeople={vi.fn()} />);
+    expect(await screen.findByText("Dauer: 3:30 h")).toBeVisible();
+    expect(screen.getByText("Dauer: unbekannt")).toBeVisible();
   });
 
   it("updates when the cycle changes and offers a way back when empty", async () => {

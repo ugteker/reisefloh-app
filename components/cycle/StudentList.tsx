@@ -29,6 +29,7 @@ import { DEFAULT_VISITS_PER_STUDENT } from "@/lib/calc/forecast";
 import { upcomingPlannedVisits } from "@/lib/export/visitSharing";
 import { MultiDateDialog } from "@/components/visits/MultiDateDialog";
 import { VisitDialog } from "@/components/visits/VisitDialog";
+import { VisitDuration } from "@/components/visits/VisitDuration";
 import { RecalcDistanceButton } from "@/components/visits/RecalcDistanceButton";
 import { StudentDialog } from "./StudentDialog";
 import { ShareVisitsButton } from "./ShareVisitsButton";
@@ -83,6 +84,7 @@ function VisitRows({ visits, schools, locations, focusId, onEdit, onDelete }: { 
               <Clock className="size-4 text-muted-foreground" aria-hidden />
               {v.startTime}–{v.endTime}
             </span>
+            <VisitDuration visit={v} />
             <span className="flex items-center gap-1.5" title={fullAddress || undefined}>
               <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="sr-only">Abfahrt ab: </span>{label}

@@ -44,6 +44,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   const candidates = page.getByRole("list", { name: "Besuche hinzufügen" });
   await expect(candidates.getByRole("listitem")).toHaveCount(3);
   await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Brutto-Zeit fehlt", { exact: true })).toBeVisible();
+  await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Dauer: 2:00 h")).toBeVisible();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" })).toHaveCount(0);
   const grossCalculator = page.getByRole("alert", { name: "Brutto-Zeit Rechner für den Durchgang" });
   await expect(grossCalculator.getByText("Brutto-Zeit fehlt", { exact: true })).toBeVisible();
@@ -84,6 +85,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await firstCheckbox.click();
   await expect(page).toHaveURL(draftUrl);
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByText("Dauer: 2:00 h")).toBeVisible();
   await grossCalculator.getByRole("button", { name: "Brutto-Zeiten berechnen", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Brutto-Zeiten berechnen" })).toBeVisible();
   await page.getByRole("dialog", { name: "Brutto-Zeiten berechnen" }).getByRole("button", { name: "Abbrechen" }).click();
@@ -110,6 +112,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await page.getByRole("button", { name: "Im Durchgang anzeigen", exact: true }).click();
   await expect(page).toHaveURL(/\/zyklus\?besuch=visit-0$/);
   await expect(page.locator('[data-visit="visit-0"]:visible')).toBeVisible();
+  await expect(page.locator('[data-visit="visit-0"]:visible').getByText("Dauer: 2:00 h")).toBeVisible();
   await page.getByRole("link", { name: "Abrechnung 01 · In Abrechnung", exact: true }).first().click();
   await expect(page).toHaveURL(draftUrl);
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(2);
