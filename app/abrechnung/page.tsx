@@ -16,6 +16,7 @@ import { Sheet } from "@/components/sheet/Sheet";
 import { StepBank } from "@/components/wizard/StepBank";
 import { DeadlineBanner } from "@/components/cycle/DeadlineBanner";
 import { GrossTimesButton } from "@/components/cycle/GrossTimesButton";
+import { VisitDuration } from "@/components/visits/VisitDuration";
 import { db } from "@/lib/db/db";
 import { setActiveCycle } from "@/lib/db/cycle";
 import { getProfile } from "@/lib/db/profile";
@@ -190,6 +191,7 @@ function InvoiceWorkspace() {
             <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
               <MapPin className="size-3 shrink-0" aria-hidden /><span className="truncate">Ab {departure(v)}</span><span className="shrink-0">· {v.distanceKm ?? "?"} km</span>
             </span>
+            <span className="mt-0.5 block text-xs text-muted-foreground"><VisitDuration visit={v} /></span>
           </span>
         </span>
         <span className="whitespace-nowrap text-sm font-medium tabular-nums">{money(totals([rowCalc(v)]).payout)} €</span>

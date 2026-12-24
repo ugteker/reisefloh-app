@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db/db";
 import { isPlanned } from "@/lib/calc/calc";
 import { cn } from "@/lib/utils";
+import { VisitDuration } from "@/components/visits/VisitDuration";
 
 export function AllVisits({ cycleId, onShowPeople, onExport }: { cycleId: string; onShowPeople: () => void; onExport?: () => void }) {
   const [now, setNow] = useState(() => new Date());
@@ -52,6 +53,7 @@ export function AllVisits({ cycleId, onShowPeople, onExport }: { cycleId: string
                   <span className="font-medium">{format(parseISO(visit.date), "EEE, dd.MM.yyyy", { locale: de })}{visit.endDate && ` – ${format(parseISO(visit.endDate), "dd.MM.yyyy")}`}</span>
                   {isToday && <Badge variant="outline">Heute</Badge>}
                   {visit.startTime && <span>{visit.startTime} Uhr</span>}
+                  <VisitDuration visit={visit} />
                 </span>
                 <span className="flex min-w-0 items-center gap-3 sm:flex-1">
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{visit.studentId ? (data.names.get(visit.studentId) ?? "Besuch") : "Besuch"}</span>
