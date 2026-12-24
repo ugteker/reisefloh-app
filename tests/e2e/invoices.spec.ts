@@ -45,7 +45,9 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(candidates.getByRole("listitem")).toHaveCount(3);
   await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Brutto-Zeit fehlt", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Brutto berechnen", exact: true })).toBeVisible();
+  const grossCalculator = page.getByRole("group", { name: "Brutto-Zeit Rechner für den Durchgang" });
+  await expect(grossCalculator.getByRole("button", { name: "Brutto berechnen", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Besuche hinzufügen" }).getByRole("button", { name: "Brutto berechnen", exact: true })).toHaveCount(0);
   const sidebarAmounts = page.getByRole("complementary", { name: "Abrechnungen" }).getByRole("region", { name: "Beträge dieses Durchgangs" });
   await expect(sidebarAmounts).toContainText("In Abrechnung0,00 €");
   await expect(sidebarAmounts.getByText("Abgerechnet", { exact: true })).toHaveCount(0);
@@ -79,7 +81,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await firstCheckbox.click();
   await expect(page).toHaveURL(draftUrl);
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
-  await page.getByRole("button", { name: "Brutto berechnen", exact: true }).click();
+  await grossCalculator.getByRole("button", { name: "Brutto berechnen", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Brutto-Zeiten berechnen" })).toBeVisible();
   await page.getByRole("dialog", { name: "Brutto-Zeiten berechnen" }).getByRole("button", { name: "Abbrechen" }).click();
   await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("In Abrechnung", { exact: true })).toBeVisible();

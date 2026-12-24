@@ -337,6 +337,12 @@ function InvoiceWorkspace() {
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">{periodOf(selected)}</p>
                 {invoice.legacy && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Aus bisherigen Einzelmarkierungen übernommen, nach Abrechnungsdatum gruppiert. Die ursprüngliche Zusammenstellung ist nicht bekannt.</p>}
+                {!completed && !preview && [...selected, ...available].some((v) => v.purpose === "Unterrichtsbesuch" && !v.gross) && (
+                  <div role="group" aria-label="Brutto-Zeit Rechner für den Durchgang" className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                    <p className="text-xs text-muted-foreground">Brutto-Zeiten für offene Unterrichtsbesuche dieses Durchgangs berechnen.</p>
+                    <GrossTimesButton cycleId={cycle.id} />
+                  </div>
+                )}
                 <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t pt-4">
                   <div>
                     <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="size-3.5 shrink-0" aria-hidden />Auszahlungsbetrag</p>
@@ -351,12 +357,6 @@ function InvoiceWorkspace() {
               </div>
               <p className="mt-2 text-xs text-muted-foreground">{completed ? `Abgegeben am ${dateDE(invoice.completedAt!)}. Gespeicherter Stand, schreibgeschützt.` : "Abwählen entfernt nur die Zuordnung. Der Besuch bleibt erhalten."}</p>
               {selected.length ? <ul className="mt-3" aria-label="Besuche dieser Abrechnung">{selected.map((v) => visitRow(v, "invoice"))}</ul> : <p className="my-8 text-sm text-muted-foreground">Dieser Entwurf ist noch leer. Fügen Sie Besuche hinzu.</p>}
-              {!completed && !preview && [...selected, ...available].some((v) => v.purpose === "Unterrichtsbesuch" && !v.gross) && (
-                <div className="mt-4 grid justify-items-start gap-1">
-                  <GrossTimesButton cycleId={cycle.id} />
-                  <p className="text-xs text-muted-foreground">Der Rechner passt alle noch nicht eingereichten Besuche dieses Durchgangs an, nicht nur diese Abrechnung.</p>
-                </div>
-              )}
               {missing.length > 0 && <Alert variant="destructive" className="mt-4"><TriangleAlert aria-hidden /><AlertTitle>Kilometer fehlen</AlertTitle><AlertDescription>Bitte die betroffenen Besuche ergänzen. Export und Abschluss sind bis dahin gesperrt.</AlertDescription></Alert>}
               {!completed && (
                 <details key={invoice.id} open className="mt-5 rounded-lg border border-primary/20 p-4">
