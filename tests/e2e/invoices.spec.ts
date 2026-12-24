@@ -43,8 +43,9 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(page.getByRole("heading", { name: "Abrechnung 01", exact: true })).toBeVisible();
   const candidates = page.getByRole("list", { name: "Besuche hinzufügen" });
   await expect(candidates.getByRole("listitem")).toHaveCount(3);
-  await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Brutto fehlt", { exact: true })).toBeVisible();
+  await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Brutto-Zeit fehlt", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Brutto berechnen", exact: true })).toBeVisible();
   const sidebarAmounts = page.getByRole("complementary", { name: "Abrechnungen" }).getByRole("region", { name: "Beträge dieses Durchgangs" });
   await expect(sidebarAmounts).toContainText("In Abrechnung0,00 €");
   await expect(sidebarAmounts.getByText("Abgerechnet", { exact: true })).toHaveCount(0);
@@ -72,8 +73,15 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await page.getByRole("button", { name: "Alle abwählen", exact: true }).click();
   await expect(candidates.getByRole("listitem")).toHaveCount(3);
   await candidates.locator('[data-invoice-visit="visit-0"]').getByText("Alex Beispiel", { exact: true }).click();
+  await expect(candidates.getByRole("listitem")).toHaveCount(3);
+  const firstCheckbox = candidates.locator('[data-invoice-visit="visit-0"] input');
+  await expect.poll(async () => (await firstCheckbox.boundingBox())?.width).toBeGreaterThanOrEqual(28);
+  await firstCheckbox.click();
   await expect(page).toHaveURL(draftUrl);
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Brutto berechnen", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Brutto-Zeiten berechnen" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Brutto-Zeiten berechnen" }).getByRole("button", { name: "Abbrechen" }).click();
   await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("In Abrechnung", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Abrechnung auswählen/ }).click();
   await expect(amounts).toContainText("In Abrechnung14,00 €");
@@ -83,8 +91,10 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await page.getByRole("button", { name: /Abrechnung auswählen/ }).click();
   await expect(amounts).toContainText("In Abrechnung28,00 €");
   await page.keyboard.press("Escape");
-  await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("Brutto fehlt", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-invoice-visit="visit-0"]').getByText("Brutto-Zeit fehlt", { exact: true })).toBeVisible();
   await page.locator('[data-invoice-visit="visit-1"]').getByText("Alex Beispiel", { exact: true }).click();
+  await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(2);
+  await page.locator('[data-invoice-visit="visit-1"] input').click();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(1);
   await candidates.locator('[data-invoice-visit="visit-1"] input').click();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" }).getByRole("listitem")).toHaveCount(2);
@@ -234,6 +244,7 @@ test("starts with a mobile hero, keeps an empty draft and restores the hero when
   await page.getByRole("button", { name: "Erste Abrechnung anlegen", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Abrechnung 01", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Abgeben", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Brutto berechnen", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Als abgegeben markieren", exact: true })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Abrechnung 01", exact: true })).toBeVisible();
