@@ -185,7 +185,7 @@ function InvoiceWorkspace() {
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium">{visitName}</span>
               {mode === "invoice" && <Badge variant="secondary">{cycleVisits.find((visit) => visit.id === v.id)?.paidAt ? "Abgerechnet" : completed ? "Abgegeben" : "In Abrechnung"}</Badge>}
-              {(mode === "invoice" || mode === "available") && v.purpose === "Unterrichtsbesuch" && !v.gross && <Badge variant="outline" className="gap-1 border-warning/40 bg-warning/10 text-warning"><TriangleAlert className="size-3" aria-hidden />Brutto fehlt</Badge>}
+              {(mode === "invoice" || mode === "available") && v.purpose === "Unterrichtsbesuch" && !v.gross && <Badge variant="outline" className="gap-1 border-warning/40 bg-warning/10 text-warning"><TriangleAlert className="size-3" aria-hidden />Brutto-Zeit fehlt</Badge>}
             </span>
             <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
               <MapPin className="size-3 shrink-0" aria-hidden /><span className="truncate">Ab {departure(v)}</span><span className="shrink-0">· {v.distanceKm ?? "?"} km</span>
@@ -206,12 +206,12 @@ function InvoiceWorkspace() {
     return (
       <li key={v.id} className="flex items-center gap-1 border-b last:border-0" data-invoice-visit={v.id}>
         {selectable ? (
-          <label className={cn("flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md px-1 py-3.5 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-primary", busy && "cursor-wait opacity-60")}>
-            <input type="checkbox" className="size-4 shrink-0 accent-primary" disabled={busy}
+          <div className={cn("flex min-h-14 min-w-0 flex-1 items-center gap-3 px-1 py-3.5", busy && "opacity-60")}>
+            <input type="checkbox" className="size-7 shrink-0 cursor-pointer accent-primary sm:size-5" disabled={busy}
               aria-label={`${dateDE(v.date)} ${visitName} ${checked ? "in dieser Abrechnung" : "auswählen"}`}
               checked={checked} onChange={() => run(() => assignVisits(invoice!.id, [v.id], mode === "available"))} />
             {content}
-          </label>
+          </div>
         ) : (
           <Link className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-3.5 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary" href={`/zyklus?besuch=${encodeURIComponent(v.id)}`} title="Besuch im Durchgang anzeigen"
             onNavigate={(event) => { event.preventDefault(); showVisit(); }}>{content}</Link>
@@ -337,6 +337,12 @@ function InvoiceWorkspace() {
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">{periodOf(selected)}</p>
                 {invoice.legacy && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Aus bisherigen Einzelmarkierungen übernommen, nach Abrechnungsdatum gruppiert. Die ursprüngliche Zusammenstellung ist nicht bekannt.</p>}
+                {!completed && !preview && [...selected, ...available].some((v) => v.purpose === "Unterrichtsbesuch" && !v.gross) && (
+                  <div role="group" aria-label="Brutto-Zeit Rechner für den Durchgang" className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                    <p className="text-xs text-muted-foreground">Brutto-Zeiten für offene Unterrichtsbesuche dieses Durchgangs berechnen.</p>
+                    <GrossTimesButton cycleId={cycle.id} />
+                  </div>
+                )}
                 <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t pt-4">
                   <div>
                     <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="size-3.5 shrink-0" aria-hidden />Auszahlungsbetrag</p>
@@ -355,7 +361,7 @@ function InvoiceWorkspace() {
               {!completed && (
                 <details key={invoice.id} open className="mt-5 rounded-lg border border-primary/20 p-4">
                   <summary className="cursor-pointer text-sm font-medium">Besuche hinzufügen ({available.length})</summary>
-                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Anklicken ordnet den Besuch direkt diesem Entwurf zu. Besuche anderer Abrechnungen werden nicht angeboten.</p>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Über die Checkbox ordnen Sie den Besuch direkt diesem Entwurf zu. Besuche anderer Abrechnungen werden nicht angeboten.</p>
                   {available.length > 0 && <Button size="sm" variant="outline" className="mt-3" disabled={busy} onClick={() => run(() => assignVisits(invoice.id, available.map((v) => v.id), true))}><Plus className="size-4" aria-hidden />Alle hinzufügen ({available.length})</Button>}
                   {available.length ? <ul className="mt-2" aria-label="Besuche hinzufügen">{available.map((v) => visitRow(v, "available"))}</ul> : <p className="mt-4 text-sm text-muted-foreground">Keine weiteren durchgeführten Besuche verfügbar.</p>}
                 </details>
