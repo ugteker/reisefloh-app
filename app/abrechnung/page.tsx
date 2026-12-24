@@ -308,6 +308,16 @@ function InvoiceWorkspace() {
           </Button>
           {invoice ? (
             <>
+              {!completed && [...selected, ...available].some((v) => v.purpose === "Unterrichtsbesuch" && !v.gross) && (
+                <Alert aria-label="Brutto-Zeit Rechner für den Durchgang" className="mb-4 border-warning/40 bg-warning/10">
+                  <TriangleAlert className="text-warning" aria-hidden />
+                  <AlertTitle>Brutto-Zeit fehlt</AlertTitle>
+                  <AlertDescription>
+                    <p className="!mb-0">Gilt für alle noch nicht eingereichten Besuche dieses Durchgangs.</p>
+                    <GrossTimesButton cycleId={cycle.id} triggerVariant="link" triggerClassName="h-auto min-h-11 justify-start px-0 py-1 text-left underline max-md:px-0" />
+                  </AlertDescription>
+                </Alert>
+              )}
               <div className="rounded-lg border bg-muted/20 p-4 sm:p-5">
                 <p className="mb-2 text-xs text-muted-foreground">{cycle.name}</p>
                 <div className="flex flex-wrap items-center justify-between gap-2">

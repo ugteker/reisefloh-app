@@ -9,7 +9,7 @@ import { applyGrossTimes, resetGrossTimes, saveBuffers, storedBuffers } from "@/
 import { BufferFields } from "./BufferFields";
 
 /** One element for the whole Durchgang: net teaching times of open visits become departure-to-return times. */
-export function GrossTimesButton({ cycleId, open: openProp, onOpenChange, triggerClassName }: { cycleId: string; open?: boolean; onOpenChange?: (open: boolean) => void; triggerClassName?: string }) {
+export function GrossTimesButton({ cycleId, open: openProp, onOpenChange, triggerClassName, triggerVariant = "outline" }: { cycleId: string; open?: boolean; onOpenChange?: (open: boolean) => void; triggerClassName?: string; triggerVariant?: "outline" | "link" }) {
   const [innerOpen, setInnerOpen] = useState(false);
   const open = openProp ?? innerOpen;
   const setOpen = (value: boolean) => { setInnerOpen(value); onOpenChange?.(value); };
@@ -38,8 +38,8 @@ export function GrossTimesButton({ cycleId, open: openProp, onOpenChange, trigge
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="outline" className={triggerClassName} />}>
-        <Route className="size-4" aria-hidden />Brutto berechnen
+      <DialogTrigger render={<Button variant={triggerVariant} className={triggerClassName} />}>
+        {triggerVariant === "outline" && <Route className="size-4" aria-hidden />}{triggerVariant === "link" ? "Brutto-Zeiten berechnen" : "Brutto berechnen"}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
