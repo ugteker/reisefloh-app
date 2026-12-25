@@ -1,6 +1,38 @@
 import { expect, test } from "@playwright/test";
 import { seedCalendarApp } from "./helpers/calendar";
 
+test("shows the start time on mobile and expands the gross duration details", async ({ page }) => {
+  await seedCalendarApp(page, true);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("sheet-filler");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction("visits", "readwrite");
+    const store = tx.objectStore("visits");
+    const request = store.get("existing");
+    request.onsuccess = () => store.put({
+      ...request.result, startTime: "07:15", endTime: "10:45",
+      gross: { netStart: "08:00", netEnd: "10:00", driveMin: 15, prepMin: 30, postMin: 30 },
+    });
+    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+    db.close();
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/zyklus?besuch=existing");
+  const row = page.locator('[data-visit="existing"]:visible');
+  await expect(row.getByText(/07:15/)).toBeVisible();
+  const details = row.locator("details");
+  const summary = details.locator("summary");
+  await expect(summary).toContainText("Dauer: 3:30 h");
+  await expect(details.getByText(/Unterricht 08:00–10:00/)).not.toBeVisible();
+  await summary.click();
+  await expect(details.getByText(/Unterricht 08:00–10:00/)).toBeVisible();
+  await summary.click();
+  await expect(details.getByText(/Unterricht 08:00–10:00/)).not.toBeVisible();
+});
+
 test("edits a visit in the familiar calendar dialog without losing its other details", async ({ page }) => {
   await seedCalendarApp(page, true);
   await page.evaluate(async () => {

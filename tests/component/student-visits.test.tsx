@@ -46,4 +46,31 @@ describe("StudentList visit departures", () => {
     expect(within(lists[0]).getByText("Beispielschule")).toBeInTheDocument();
     expect(within(lists[0]).getByText("Andere Straße 3")).toBeInTheDocument();
   });
+
+  it("shows the start time and expands gross details only for adjusted visits", async () => {
+    await db.students.add({ id: "student", cycleId: cycle.id, name: "Alex", schoolId: "school" });
+    await db.schools.add({ id: "school", cycleId: cycle.id, name: "Beispielschule", address: school });
+    await db.visits.bulkAdd([
+      visit("gross", home, { startTime: "07:15", endTime: "10:45", gross: { netStart: "08:00", netEnd: "10:00", driveMin: 15, prepMin: 30, postMin: 30 } }),
+      visit("plain", home),
+    ]);
+
+    render(<StudentList cycle={cycle} />);
+    const buttons = await screen.findAllByRole("button", { name: /Alex/ });
+    await userEvent.click(buttons.find((button) => button.hasAttribute("aria-expanded"))!);
+    const gross = document.querySelector<HTMLElement>('[data-visit="gross"]')!;
+    const plain = document.querySelector<HTMLElement>('[data-visit="plain"]')!;
+    expect(within(gross).getByText(/07:15/)).toBeVisible();
+    expect(within(plain).getByText(/08:00/)).toBeVisible();
+    expect(within(plain).getByText("Dauer: 1:00 h")).toBeVisible();
+    expect(within(plain).queryByText(/Brutto/)).not.toBeInTheDocument();
+
+    const disclosure = within(gross).getByText(/Brutto/).closest("summary")!;
+    const detail = within(gross).getByText(/Unterricht 08:00–10:00/);
+    expect(detail).not.toBeVisible();
+    await userEvent.click(disclosure);
+    expect(detail).toBeVisible();
+    await userEvent.click(disclosure);
+    expect(detail).not.toBeVisible();
+  });
 });
