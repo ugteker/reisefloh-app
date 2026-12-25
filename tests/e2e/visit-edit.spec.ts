@@ -1,6 +1,54 @@
 import { expect, test } from "@playwright/test";
 import { seedCalendarApp } from "./helpers/calendar";
 
+test("edits teaching times, recalculates gross and removes it for one visit", async ({ page }) => {
+  await seedCalendarApp(page, true);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("sheet-filler");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction("visits", "readwrite");
+    const store = tx.objectStore("visits");
+    const request = store.get("existing");
+    request.onsuccess = () => store.put({
+      ...request.result, distanceKm: 50, distanceSource: "manual", startTime: "07:15", endTime: "10:45",
+      gross: { netStart: "08:00", netEnd: "10:00", driveMin: 15, prepMin: 30, postMin: 30 },
+    });
+    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+    db.close();
+  });
+  await page.goto("/zyklus?besuch=existing");
+  const row = page.locator('[data-visit="existing"]:visible');
+  await row.getByRole("button", { name: "Besuch bearbeiten" }).click();
+  let dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Unterrichtszeit", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Berechnete Brutto-Zeit 07:15–10:45 Uhr")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Ende 10:00, 2 Std." })).toHaveClass(/bg-primary/);
+  await dialog.getByRole("group", { name: "Beginn schnell wählen" }).getByRole("button", { name: "09:00" }).click();
+  await dialog.getByRole("button", { name: /Mehr Angaben/ }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Ende 11:00, 2 Std." })).toHaveClass(/bg-primary/);
+  await dialog.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByText("Besuch gespeichert. Brutto-Zeit wurde neu berechnet.")).toBeVisible();
+  await page.goto("/besuche/existing");
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Berechnete Brutto-Zeit 08:15–11:45 Uhr")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Ende 11:00, 2 Std." })).toHaveClass(/bg-primary/);
+  await dialog.getByRole("group", { name: "Beginn schnell wählen" }).getByRole("button", { name: "10:00", exact: true }).click();
+  await dialog.getByRole("button", { name: "Besuch speichern" }).click();
+  await expect(page.getByText("Besuch gespeichert. Brutto-Zeit wurde neu berechnet.")).toBeVisible();
+  await page.goto("/zyklus?besuch=existing");
+  await row.getByRole("button", { name: "Besuch bearbeiten" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Berechnete Brutto-Zeit 09:15–12:45 Uhr")).toBeVisible();
+  await dialog.getByRole("button", { name: "Brutto-Berechnung entfernen" }).click();
+  await dialog.getByRole("button", { name: "Besuch speichern" }).click();
+  await expect(row.getByText("Dauer: 2:00 h")).toBeVisible();
+  await expect(row.locator("summary")).toHaveCount(0);
+});
+
 test("shows the start time on mobile and expands the gross duration details", async ({ page }) => {
   await seedCalendarApp(page, true);
   await page.evaluate(async () => {

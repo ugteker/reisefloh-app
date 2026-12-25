@@ -17,6 +17,7 @@ import { StepBank } from "@/components/wizard/StepBank";
 import { DeadlineBanner } from "@/components/cycle/DeadlineBanner";
 import { GrossTimesButton } from "@/components/cycle/GrossTimesButton";
 import { VisitDuration } from "@/components/visits/VisitDuration";
+import { GrossDuration } from "@/components/visits/GrossDuration";
 import { db } from "@/lib/db/db";
 import { setActiveCycle } from "@/lib/db/cycle";
 import { getProfile } from "@/lib/db/profile";
@@ -191,7 +192,7 @@ function InvoiceWorkspace() {
             <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={`${v.departure.street}, ${v.departure.postcode} ${v.departure.city}`}>
               <MapPin className="size-3 shrink-0" aria-hidden /><span className="truncate">Ab {departure(v)}</span><span className="shrink-0">· {v.distanceKm ?? "?"} km</span>
             </span>
-            <span className="mt-0.5 block text-xs text-muted-foreground"><VisitDuration visit={v} /></span>
+            {!v.gross && <span className="mt-0.5 block text-xs text-muted-foreground"><VisitDuration visit={v} /></span>}
           </span>
         </span>
         <span className="whitespace-nowrap text-sm font-medium tabular-nums">{money(totals([rowCalc(v)]).payout)} €</span>
@@ -207,6 +208,7 @@ function InvoiceWorkspace() {
     }
     return (
       <li key={v.id} className="flex items-center gap-1 border-b last:border-0" data-invoice-visit={v.id}>
+        <div className="min-w-0 flex-1">
         {selectable ? (
           <div className={cn("flex min-h-14 min-w-0 flex-1 items-center gap-3 px-1 py-3.5", busy && "opacity-60")}>
             <input type="checkbox" className="size-7 shrink-0 cursor-pointer accent-primary sm:size-5" disabled={busy}
@@ -218,6 +220,8 @@ function InvoiceWorkspace() {
           <Link className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-3.5 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary" href={`/zyklus?besuch=${encodeURIComponent(v.id)}`} title="Besuch im Durchgang anzeigen"
             onNavigate={(event) => { event.preventDefault(); showVisit(); }}>{content}</Link>
         )}
+        {v.gross && <div className={cn("pb-2", selectable && "pl-11")}><GrossDuration visit={v} /></div>}
+        </div>
         {selectable && (
           <Popover open={visitActionsId === v.id} onOpenChange={(open) => setVisitActionsId(open ? v.id : undefined)}>
             <PopoverTrigger render={<Button variant="ghost" size="icon" className="size-11 shrink-0" disabled={busy} aria-label={`Aktionen für Besuch vom ${dateDE(v.date)} bei ${visitName}`} />}>
