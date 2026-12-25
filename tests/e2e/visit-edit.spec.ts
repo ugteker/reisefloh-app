@@ -25,7 +25,9 @@ test("shows the start time on mobile and expands the gross duration details", as
   await expect(row.getByText(/07:15/)).toBeVisible();
   const details = row.locator("details");
   const summary = details.locator("summary");
-  await expect(summary).toContainText("Dauer: 3:30 h");
+  await expect(summary).toContainText(/3:30 h\s*· Brutto/);
+  expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await summary.locator(":scope > span").boundingBox())!.height).toBeLessThan(44);
   await expect(details.getByText(/Unterricht 08:00–10:00/)).not.toBeVisible();
   await summary.click();
   await expect(details.getByText(/Unterricht 08:00–10:00/)).toBeVisible();
