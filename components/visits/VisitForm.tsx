@@ -35,12 +35,16 @@ import { parseTime } from "@/lib/calc/parse";
 import { DistanceField } from "./DistanceField";
 import Link from "next/link";
 import { InvoiceBadge } from "@/components/cycle/InvoiceBadge";
+import { prepareGrossEdit } from "@/lib/calendar/travel";
+import { GrossEditInfo } from "./GrossEditInfo";
 
 const NONE = "__none__";
 
 interface Props {
   /** existing visit to edit */
   visit?: Visit;
+  originalVisit?: Visit;
+  initialRemoveGross?: boolean;
   /** visit to copy into a new one (date left empty) */
   copyOf?: Visit;
   studentId?: string;
@@ -63,7 +67,7 @@ function Section({ icon: Icon, title }: { icon: typeof Clock; title: string }) {
 
 const num = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")));
 
-export function VisitForm({ visit, copyOf, studentId, onDone, onDelete }: Props) {
+export function VisitForm({ visit, originalVisit, initialRemoveGross, copyOf, studentId, onDone, onDelete }: Props) {
   const data = useLiveQuery(async () => {
     const [profile, locations, cycle] = await Promise.all([
       db.profile.get("profile"),
@@ -91,7 +95,7 @@ export function VisitForm({ visit, copyOf, studentId, onDone, onDelete }: Props)
       <Button nativeButton={false} render={<Link href={`/abrechnung?invoice=${encodeURIComponent(data.invoice.id)}`} />}>Zur Abrechnung</Button>
     </div>
   );
-  return <Inner key={visit?.id ?? copyOf?.id ?? "new"} data={{ ...data, cycleId: data.cycleId }}   visit={visit} copyOf={copyOf} studentId={studentId} onDone={onDone} onDelete={onDelete} />;
+  return <Inner key={visit?.id ?? copyOf?.id ?? "new"} data={{ ...data, cycleId: data.cycleId }} visit={visit} originalVisit={originalVisit} initialRemoveGross={initialRemoveGross} copyOf={copyOf} studentId={studentId} onDone={onDone} onDelete={onDelete} />;
 }
 
 interface Data {
@@ -103,7 +107,7 @@ interface Data {
   cycleId: string;
 }
 
-function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Data } & Props) {
+function Inner({ data, visit, originalVisit, initialRemoveGross, copyOf, studentId, onDone, onDelete }: { data: Data } & Props) {
   const router = useRouter();
   const done = onDone ?? (() => router.push("/zyklus"));
   const { profile, locations, students, schools, visits } = data;
@@ -116,8 +120,9 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
   const multiDay = !!endDate;
   const [purpose, setPurpose] = useState<Purpose>(base?.purpose ?? "Unterrichtsbesuch");
   const last = useState(() => (base ? null : lastTimes()))[0];
-  const [startTime, setStart] = useState(base?.startTime ?? last?.start ?? DEFAULT_START);
-  const [endTime, setEnd] = useState(base?.endTime ?? endForNewStart("", "", last?.start ?? DEFAULT_START, last?.duration ?? FALLBACK_DURATION) ?? "");
+  const [startTime, setStart] = useState(base?.gross?.netStart ?? base?.startTime ?? last?.start ?? DEFAULT_START);
+  const [endTime, setEnd] = useState(base?.gross?.netEnd ?? base?.endTime ?? endForNewStart("", "", last?.start ?? DEFAULT_START, last?.duration ?? FALLBACK_DURATION) ?? "");
+  const [removeGross, setRemoveGross] = useState(initialRemoveGross ?? false);
   const [timesTouched, setTouched] = useState(true);
   const [departure, setDeparture] = useState<Departure>(
     base
@@ -143,7 +148,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
   const [ptCost, setPt] = useState(base?.publicTransportCost ? String(base.publicTransportCost) : "");
   const [otherCost, setOther] = useState(base?.otherCost ? String(base.otherCost) : "");
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [replace, setReplace] = useState<{ v: Visit; matchId: string } | null>(null);
+  const [replace, setReplace] = useState<{ v: Visit; matchId: string; grossResult?: "unchanged" | "removed" | "recalculated" | "failed" } | null>(null);
   // extras stay folded unless they hold non-default data or a field needs fixing
   const [moreOpen, setMoreOpen] = useState(
     !!base && (base.vehicle !== "car" || base.passengers > 0 || !!base.publicTransportCost || !!base.otherCost),
@@ -172,7 +177,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
   const expectedKm = cachedOneWay === undefined ? undefined : roundTripKm(cachedOneWay);
 
   const standardVisitDuration = defaultDuration(profile, "Unterrichtsbesuch") ?? FALLBACK_DURATION;
-  const unchangedGross = visit?.gross && visit.startTime === startTime && visit.endTime === endTime && sameAddress(visit.departure, departure.address) && sameAddress(visit.destination, destination)
+  const unchangedGross = !removeGross && visit?.gross && visit.gross.netStart === startTime && visit.gross.netEnd === endTime && sameAddress(visit.departure, departure.address) && sameAddress(visit.destination, destination)
     ? visit.gross
     : undefined;
   const draft: Partial<Visit> = { id: visit?.id, studentId: sid || undefined, date, endDate: endDate || undefined, purpose, startTime, endTime, distanceKm: num(km), gross: unchangedGross };
@@ -220,22 +225,25 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
       settledAt: visit?.settledAt,
       paidAt: visit?.paidAt,
       excluded: visit?.excluded,
-      gross: visit && visit.startTime === startTime && visit.endTime === endTime && sameAddress(visit.departure, departure.address) && sameAddress(visit.destination, destination) ? visit.gross : undefined,
+      gross: undefined,
     };
-    const match = await findPlannedMatch(v.studentId, date, v.id);
-    if (match) return setReplace({ v, matchId: match.id });
     try {
-      await persist(v);
+      const source = originalVisit ?? visit;
+      const prepared = source ? await prepareGrossEdit(source, v, removeGross) : { visit: v, result: "unchanged" as const };
+      const match = await findPlannedMatch(prepared.visit.studentId, date, prepared.visit.id);
+      if (match) return setReplace({ v: prepared.visit, matchId: match.id, grossResult: prepared.result });
+      await persist(prepared.visit, undefined, prepared.result);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Speichern fehlgeschlagen.");
     }
   }
 
-  async function persist(v: Visit, replaceId?: string) {
+  async function persist(v: Visit, replaceId?: string, grossResult?: "unchanged" | "removed" | "recalculated" | "failed") {
     if (replaceId) await deleteVisit(replaceId);
     await saveVisit(v);
-    rememberTimes(v.startTime, v.endTime);
-    toast.success("Besuch gespeichert.");
+    rememberTimes(v.gross?.netStart ?? v.startTime, v.gross?.netEnd ?? v.endTime);
+    if (grossResult === "failed") toast.warning("Besuch gespeichert. Brutto-Zeit fehlt: Die Route konnte nicht berechnet werden.");
+    else toast.success(grossResult === "recalculated" ? "Besuch gespeichert. Brutto-Zeit wurde neu berechnet." : "Besuch gespeichert.");
     done();
   }
 
@@ -308,6 +316,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
         </div>
       )}
       <div className="grid gap-2">
+        {(visit?.gross || originalVisit?.gross) && <p className="text-sm font-medium">Unterrichtszeit</p>}
         <div className={multiDay ? "hidden" : "flex flex-wrap items-center gap-2 max-sm:hidden"} role="group" aria-label="Beginn schnell wählen">
           <span className="flex w-20 items-center gap-1.5 text-sm font-semibold"><Clock className="size-4 text-muted-foreground" aria-hidden />Beginn</span>
           {START_CHOICES.map((t) => (
@@ -316,6 +325,7 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
             </Button>
           ))}
         </div>
+        {(visit?.gross || originalVisit?.gross) && <GrossEditInfo visit={visit?.gross ? visit : originalVisit!} remove={removeGross} onRemoveChange={setRemoveGross} />}
         <div className={multiDay ? "hidden" : "max-sm:hidden"}><DurationPicker start={startTime} end={endTime} onPick={(v) => { setEnd(v); setTouched(true); }} /></div>
         <div className={multiDay ? "grid grid-cols-2 gap-4" : "grid grid-cols-2 gap-4 sm:hidden"}>
           <Field id="v-start-m" label="Beginn" error={errors.startTime}>
@@ -421,8 +431,8 @@ function Inner({ data, visit, copyOf, studentId, onDone, onDelete }: { data: Dat
             <DialogDescription>Für diese(n) Lehramtsanwärter(in) ist an diesem Tag schon ein Besuch geplant. Er wird durch Ihren Eintrag ersetzt.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => replace && persist(replace.v)}>Beide behalten</Button>
-            <Button type="button" onClick={() => replace && persist(replace.v, replace.matchId)}>Ersetzen</Button>
+            <Button type="button" variant="outline" onClick={() => replace && persist(replace.v, undefined, replace.grossResult)}>Beide behalten</Button>
+            <Button type="button" onClick={() => replace && persist(replace.v, replace.matchId, replace.grossResult)}>Ersetzen</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

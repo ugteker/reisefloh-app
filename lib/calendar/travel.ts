@@ -1,6 +1,7 @@
 import { db } from "@/lib/db/db";
 import { resolveOneWayMin } from "@/lib/distance/cache";
-import type { Address, GrossBreakdown } from "@/lib/db/types";
+import type { Address, GrossBreakdown, Visit } from "@/lib/db/types";
+import { addressKey } from "@/lib/distance/distance";
 import type { CalendarImportProposal } from "./types";
 
 export const PREP_KEY = "calendar-import-prep";
@@ -72,6 +73,20 @@ export async function resetGrossTimes(cycleId: string, buffers: Buffers = stored
 }
 
 const breakdown = (netStart: string, netEnd: string, min: number, b: Buffers): GrossBreakdown => ({ netStart, netEnd, driveMin: Math.round(min), prepMin: b.prep, postMin: b.post });
+
+export async function prepareGrossEdit(original: Visit, draft: Visit, remove: boolean, minutes = resolveOneWayMin): Promise<{ visit: Visit; result: "unchanged" | "removed" | "recalculated" | "failed" }> {
+  const gross = original.gross;
+  if (!gross) return { visit: draft, result: "unchanged" };
+  if (remove) return { visit: { ...draft, gross: undefined }, result: "removed" };
+  const sameRoute = addressKey(original.departure) === addressKey(draft.departure) && addressKey(original.destination) === addressKey(draft.destination);
+  if (sameRoute && draft.startTime === gross.netStart && draft.endTime === gross.netEnd) {
+    return { visit: { ...draft, startTime: original.startTime, endTime: original.endTime, gross }, result: "unchanged" };
+  }
+  const drive = sameRoute ? gross.driveMin : await minutes(draft.departure, draft.destination);
+  if (drive === null) return { visit: { ...draft, gross: undefined }, result: "failed" };
+  const buffers = { prep: gross.prepMin, post: gross.postMin };
+  return { visit: { ...draft, ...travelWindow(draft.startTime, draft.endTime, drive, buffers), gross: breakdown(draft.startTime, draft.endTime, drive, buffers) }, result: "recalculated" };
+}
 
 /** "Unterricht 10:00–12:00 · davor 23 min Anfahrt + 30 min Vorbereitung · danach 60 min Nachbesprechung + 23 min Rückfahrt" */
 export const grossText = (g: GrossBreakdown) =>

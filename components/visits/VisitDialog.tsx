@@ -6,7 +6,7 @@ import { VisitForm } from "./VisitForm";
 
 interface Props {
   /** null closes the dialog; `{}` opens it for a new visit, `{ studentId }` for a new visit of that person, `{ visit }` for editing */
-  target: { visit?: Visit; studentId?: string } | null;
+  target: { visit?: Visit; studentId?: string; originalVisit?: Visit; removeGross?: boolean } | null;
   onClose: () => void;
   onDelete?: (v: Visit) => void;
 }
@@ -19,7 +19,7 @@ export function VisitDialog({ target, onClose, onDelete }: Props) {
         <DialogHeader>
           <DialogTitle>{target?.visit ? "Besuch bearbeiten" : target?.studentId ? "Besuch eintragen" : "Neues Dienstgeschäft"}</DialogTitle>
         </DialogHeader>
-        {target && <VisitForm visit={target.visit} studentId={target.studentId} onDone={onClose} onDelete={onDelete} />}
+        {target && <VisitForm visit={target.visit} originalVisit={target.originalVisit} initialRemoveGross={target.removeGross} studentId={target.studentId} onDone={onClose} onDelete={onDelete} />}
       </DialogContent>
     </Dialog>
   );

@@ -7,7 +7,6 @@ import { format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
 import { ArrowUpDown, Briefcase, CalendarDays, ChevronDown, ChevronRight, Clock, FileDown, FileSpreadsheet, FileText, MapPin, Pencil, Plus, Route, School, Trash2, UserPlus, Users } from "lucide-react";
 import { PlanMenu } from "@/components/cycle/PlanMenu";
-import { grossText } from "@/lib/calendar/travel";
 import { downloadBlob, studentListDocx, studentListPdf, studentListXlsx } from "@/lib/export/studentList";
 import { toast } from "sonner";
 import { cn } from "cn";
@@ -29,7 +28,7 @@ import { DEFAULT_VISITS_PER_STUDENT } from "@/lib/calc/forecast";
 import { upcomingPlannedVisits } from "@/lib/export/visitSharing";
 import { MultiDateDialog } from "@/components/visits/MultiDateDialog";
 import { VisitDialog } from "@/components/visits/VisitDialog";
-import { VisitDuration } from "@/components/visits/VisitDuration";
+import { GrossDuration } from "@/components/visits/GrossDuration";
 import { RecalcDistanceButton } from "@/components/visits/RecalcDistanceButton";
 import { StudentDialog } from "./StudentDialog";
 import { ShareVisitsButton } from "./ShareVisitsButton";
@@ -84,16 +83,7 @@ function VisitRows({ visits, schools, locations, focusId, onEdit, onDelete }: { 
               <Clock className="size-4 text-muted-foreground" aria-hidden />
               {v.startTime}<span className="hidden sm:inline">{v.endTime && `–${v.endTime}`}</span> Uhr
             </span>}
-            {v.gross ? (
-              <details className="group/gross max-w-full">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-                  <span className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-1 text-xs">
-                    <VisitDuration visit={v} compact /><span>· Brutto</span><ChevronDown className="size-3.5 transition-transform group-open/gross:rotate-180" aria-hidden />
-                  </span>
-                </summary>
-                <p className="mt-2 text-xs text-muted-foreground">{grossText(v.gross)}</p>
-              </details>
-            ) : <VisitDuration visit={v} />}
+            <GrossDuration visit={v} />
             <span className="flex items-center gap-1.5" title={fullAddress || undefined}>
               <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="sr-only">Abfahrt ab: </span>{label}
@@ -138,7 +128,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
   const [toDelete, setToDelete] = useState<{ s: Student; n: number } | null>(null);
   const [progress, setProgress] = useState<string>("");
   const [toggled, setToggled] = useState<Set<string>>(new Set());
-  const [visitDlg, setVisitDlg] = useState<{ visit?: Visit; studentId?: string } | null>(null);
+  const [visitDlg, setVisitDlg] = useState<{ visit?: Visit; studentId?: string; originalVisit?: Visit; removeGross?: boolean } | null>(null);
   function editVisit(visit: Visit) {
     const student = rawStudents?.find((s) => s.id === visit.studentId);
     if (student && !visit.endDate) setQuickEdit({ student, visit });
@@ -431,7 +421,7 @@ export function StudentList({ cycle }: { cycle: CourseCycle }) {
         onDelete={(s) => { setEditing(null); askDelete(s); }}
       />
       <MultiDateDialog student={quick} onClose={() => setQuick(null)} onSaved={(id) => { setFlash(id); setTimeout(() => setFlash(null), 4200); }} onDetails={(s) => { setQuick(null); setVisitDlg({ studentId: s.id }); }} />
-      <MultiDateDialog student={quickEdit?.student ?? null} visit={quickEdit?.visit} onClose={() => setQuickEdit(null)} onSaved={(id) => { setFlash(id); setTimeout(() => setFlash(null), 4200); }} onDetails={(_, visit) => { setQuickEdit(null); if (visit) setVisitDlg({ visit }); }} />
+      <MultiDateDialog student={quickEdit?.student ?? null} visit={quickEdit?.visit} onClose={() => setQuickEdit(null)} onSaved={(id) => { setFlash(id); setTimeout(() => setFlash(null), 4200); }} onDetails={(_, visit, originalVisit, removeGross) => { setQuickEdit(null); if (visit) setVisitDlg({ visit, originalVisit, removeGross }); }} />
       <Dialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
         <DialogContent>
           <DialogHeader>

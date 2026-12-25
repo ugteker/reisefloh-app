@@ -77,7 +77,12 @@ describe("AllVisits", () => {
       visit("reversed", { startTime: "10:00", endTime: "09:00" }),
     ]);
     render(<AllVisits cycleId="cycle" onShowPeople={vi.fn()} />);
-    expect(await screen.findByText("Dauer: 3:30 h")).toBeVisible();
+    const disclosure = (await screen.findByText("· Brutto")).closest("summary")!;
+    expect(disclosure).toHaveTextContent("3:30 h");
+    const detail = screen.getByText(/Unterricht 08:00–10:00/);
+    expect(detail).not.toBeVisible();
+    await userEvent.click(disclosure);
+    expect(detail).toBeVisible();
     expect(screen.getByText("Dauer: unbekannt")).toBeVisible();
   });
 

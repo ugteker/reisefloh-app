@@ -21,6 +21,7 @@ test("groups visits in persistent invoices, completes them as a unit and links b
         id: `visit-${i}`, cycleId: "cycle", studentId: "alex", date: date.toLocaleDateString("sv-SE"),
         purpose: "Unterrichtsbesuch", departure: home, departureStartLocationId: "home", destination: school,
         startTime: "08:00", endTime: "10:00", distanceKm: 40, distanceSource: "manual", passengers: 0, vehicle: "car",
+        ...(i === 2 ? { gross: { netStart: "08:30", netEnd: "09:30", driveMin: 15, prepMin: 15, postMin: 15 } } : {}),
       });
     }
     const future = new Date();
@@ -45,6 +46,11 @@ test("groups visits in persistent invoices, completes them as a unit and links b
   await expect(candidates.getByRole("listitem")).toHaveCount(3);
   await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Brutto-Zeit fehlt", { exact: true })).toBeVisible();
   await expect(candidates.locator('[data-invoice-visit="visit-0"]').getByText("Dauer: 2:00 h")).toBeVisible();
+  const grossCandidate = candidates.locator('[data-invoice-visit="visit-2"]');
+  await grossCandidate.locator("summary").click();
+  await expect(grossCandidate.getByText(/Unterricht 08:30–09:30/)).toBeVisible();
+  await expect(grossCandidate.getByRole("checkbox")).not.toBeChecked();
+  await grossCandidate.locator("summary").click();
   await expect(page.getByRole("list", { name: "Besuche dieser Abrechnung" })).toHaveCount(0);
   const grossCalculator = page.getByRole("alert", { name: "Brutto-Zeit Rechner für den Durchgang" });
   await expect(grossCalculator.getByText("Brutto-Zeit fehlt", { exact: true })).toBeVisible();

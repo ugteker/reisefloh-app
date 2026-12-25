@@ -29,6 +29,8 @@ import { db } from "@/lib/db/db";
 import { SchoolSearch } from "@/components/cycle/SchoolSearch";
 import { defaultDuration, FALLBACK_DURATION } from "@/lib/calc/calc";
 import { teachingTimeWarning } from "@/lib/validation/warnings";
+import { prepareGrossEdit } from "@/lib/calendar/travel";
+import { GrossEditInfo } from "./GrossEditInfo";
 
 const OTHER = "other";
 const LAST = "last";
@@ -40,7 +42,7 @@ interface Props {
   visit?: Visit;
   onClose: () => void;
   /** opens the full form (purpose, departure, vehicle, costs) for this student */
-  onDetails?: (s: Student, visit?: Visit) => void;
+  onDetails?: (s: Student, visit?: Visit, originalVisit?: Visit, removeGross?: boolean) => void;
   onSaved?: (studentId: string) => void;
 }
 
@@ -55,16 +57,17 @@ export function MultiDateDialog({ student, visit, onClose, onDetails, onSaved }:
   );
 }
 
-function Body({ student, visit, onClose, onDetails, onSaved }: { student: Student; visit?: Visit; onClose: () => void; onDetails?: (s: Student, visit?: Visit) => void; onSaved?: (id: string) => void }) {
+function Body({ student, visit, onClose, onDetails, onSaved }: { student: Student; visit?: Visit; onClose: () => void; onDetails?: (s: Student, visit?: Visit, originalVisit?: Visit, removeGross?: boolean) => void; onSaved?: (id: string) => void }) {
   const [pickedDates, setDates] = useState<Date[] | null>(null);
   const [multi, setMulti] = useState(false);
-  const [startTime, setStart] = useState(() => visit?.startTime ?? lastTimes().start);
-  const [endTime, setEnd] = useState<string | null>(visit?.endTime ?? null);
+  const [startTime, setStart] = useState(() => visit?.gross?.netStart ?? visit?.startTime ?? lastTimes().start);
+  const [endTime, setEnd] = useState<string | null>(visit?.gross?.netEnd ?? visit?.endTime ?? null);
+  const [removeGross, setRemoveGross] = useState(false);
   const [startChosen, setStartChosen] = useState(false);
   const [endChosen, setEndChosen] = useState(false);
   const [duration] = useState(() => lastTimes().duration);
   const [busy, setBusy] = useState(false);
-  const [replace, setReplace] = useState<{ visit: Visit; matchId: string } | null>(null);
+  const [replace, setReplace] = useState<{ visit: Visit; matchId: string; grossResult: "unchanged" | "removed" | "recalculated" | "failed" } | null>(null);
   const starts = useLiveQuery(async () => {
     const [own, schools, visits] = await Promise.all([
       db.schools.get(student.schoolId),
@@ -102,7 +105,7 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
   const e = endTime ?? endForNewStart("", "", s, duration) ?? "";
   const timeError = !s || !e ? "Bitte Beginn eingeben." : e <= s ? "Das Ende muss nach dem Beginn liegen." : "";
   const durationMinutes = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3, 5);
-  const unchangedGross = !!visit?.gross && s === visit.startTime && e === visit.endTime;
+  const unchangedGross = !!visit?.gross && !removeGross && s === visit.gross.netStart && e === visit.gross.netEnd;
   const durationWarning = !unchangedGross && s && e && e > s && starts
     ? teachingTimeWarning(durationMinutes(e) - durationMinutes(s), starts.standardDuration)
     : undefined;
@@ -130,8 +133,8 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
     if (!from) throw new Error("Bitte einen Startort wählen.");
     const changed = addressKey(from) !== addressKey(visit.departure);
     const distance = changed ? await resolveRoundTrip(from, visit.destination) : visit.distanceKm;
-    if (changed && distance == null && !allowMissingDistance) throw new Error("Die Entfernung konnte nicht berechnet werden. Bitte geben Sie die Kilometer über „Mehr Angaben“ ein.");
-    return {
+    if (changed && distance == null && !allowMissingDistance && !visit.gross) throw new Error("Die Entfernung konnte nicht berechnet werden. Bitte geben Sie die Kilometer über „Mehr Angaben“ ein.");
+    const draft: Visit = {
       ...visit,
       date: dateKeys[0],
       startTime: s,
@@ -140,8 +143,9 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
       departureStartLocationId: startId === CURRENT ? visit.departureStartLocationId : location?.id,
       distanceKm: distance ?? undefined,
       distanceSource: changed ? "computed" as const : visit.distanceSource,
-      gross: changed || s !== visit.startTime || e !== visit.endTime ? undefined : visit.gross,
+      gross: undefined,
     };
+    return prepareGrossEdit(visit, draft, removeGross);
   }
 
   async function save() {
@@ -150,9 +154,9 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
     try {
       if (visit) {
         const updated = await editedVisit();
-        const match = await findPlannedMatch(updated.studentId, updated.date, updated.id);
-        if (match) setReplace({ visit: updated, matchId: match.id });
-        else await persistEdit(updated);
+        const match = await findPlannedMatch(updated.visit.studentId, updated.visit.date, updated.visit.id);
+        if (match) setReplace({ visit: updated.visit, matchId: match.id, grossResult: updated.result });
+        else await persistEdit(updated.visit, undefined, updated.result);
         return;
       }
       const chainDates = chained.filter((d) => d in shownChain);
@@ -181,7 +185,7 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
     }
   }
 
-  async function persistEdit(updated: Visit, replaceId?: string) {
+  async function persistEdit(updated: Visit, replaceId?: string, grossResult?: "unchanged" | "removed" | "recalculated" | "failed") {
     await db.transaction("rw", db.visits, db.invoices, async () => {
       if (replaceId) {
         const match = await findPlannedMatch(updated.studentId, updated.date, updated.id);
@@ -190,16 +194,17 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
       }
       await saveVisit(updated);
     });
-    rememberTimes(updated.startTime, updated.endTime);
+    rememberTimes(updated.gross?.netStart ?? updated.startTime, updated.gross?.netEnd ?? updated.endTime);
     onSaved?.(student.id);
-    toast.success("Besuch gespeichert.");
+    if (grossResult === "failed") toast.warning("Besuch gespeichert. Brutto-Zeit fehlt: Die Route konnte nicht berechnet werden.");
+    else toast.success(grossResult === "recalculated" ? "Besuch gespeichert. Brutto-Zeit wurde neu berechnet." : "Besuch gespeichert.");
     onClose();
   }
 
   async function confirmEdit(replaceId?: string) {
     if (!replace) return;
     setBusy(true);
-    try { await persistEdit(replace.visit, replaceId); setReplace(null); }
+    try { await persistEdit(replace.visit, replaceId, replace.grossResult); setReplace(null); }
     catch (err) { toast.error(err instanceof Error ? err.message : "Speichern fehlgeschlagen."); }
     finally { setBusy(false); }
   }
@@ -248,6 +253,7 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
             <Calendar key={k} {...common} mode="single" selected={dates[0]} onSelect={(d) => setDates(d ? [d] : [])} />
           );
         })()}
+        {visit?.gross && <p className="text-sm font-medium">Unterrichtszeit</p>}
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Beginn schnell wählen">
           <span className="flex w-20 items-center gap-1.5 text-sm font-semibold"><Clock className="size-4 text-muted-foreground" aria-hidden />Beginn</span>
           {START_CHOICES.map((t) => (
@@ -272,6 +278,7 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
         </details>
         {timeError && s && <p className="text-sm text-destructive">{timeError}</p>}
         {durationWarning && <Alert className="border-warning/40 bg-warning/10"><AlertDescription>{durationWarning}</AlertDescription></Alert>}
+        {visit && <GrossEditInfo visit={visit} remove={removeGross} onRemoveChange={setRemoveGross} />}
         {showDeparture && Object.keys(shownChain).length > 0 && (
           <Alert>
             <AlertTitle>Schon ein Besuch am selben Tag</AlertTitle>
@@ -299,7 +306,11 @@ function Body({ student, visit, onClose, onDetails, onSaved }: { student: Studen
           <Button variant="link" size="sm" className="justify-self-center text-muted-foreground" disabled={busy || (visit && (!dates.length || !!timeError || (startId === OTHER && !otherAddr)))} onClick={async () => {
             if (!visit) return onDetails(student);
             setBusy(true);
-            try { onDetails(student, await editedVisit(true)); }
+            try {
+              const updated = await editedVisit(true);
+              if (updated.result === "failed") toast.warning("Brutto-Zeit fehlt: Die Route konnte nicht berechnet werden.");
+              onDetails(student, updated.visit, visit, removeGross);
+            }
             catch (err) { toast.error(err instanceof Error ? err.message : "Angaben konnten nicht übernommen werden."); }
             finally { setBusy(false); }
           }}>

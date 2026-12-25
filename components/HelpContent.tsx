@@ -50,6 +50,7 @@ const guides = [
       "Wählen Sie im Durchgang bei der gewünschten Person „Besuch“.",
       "Wählen Sie Datum und Beginn. Danach erscheinen die Auswahl für das Ende und anschließend der Abfahrtsort. Über „Mehr Angaben“ ergänzen Sie bei Bedarf Fahrzeug und weitere Kosten.",
       "Beim Bearbeiten eines eintägigen Besuchs bei einer Person stehen Datum, Zeiten und Abfahrt direkt bereit. Über „Mehr Angaben“ öffnen Sie das vollständige Formular.",
+      "Bei berechneter Brutto-Zeit bearbeiten Sie die Unterrichtszeit; die berechneten Zeiten und Zuschläge werden darunter angezeigt. Ändern Sie Unterrichtszeit oder Strecke, wird die Brutto-Zeit beim Speichern neu berechnet. Ist keine Route verfügbar, bleibt die Unterrichtszeit erhalten und die Brutto-Zeit wird als fehlend markiert. Über „Brutto-Berechnung entfernen“ setzen Sie nur diesen Besuch zurück.",
       "Lassen Sie die Entfernung berechnen oder tragen Sie die Kilometer selbst ein. Speichern Sie anschließend den Besuch.",
     ],
   },
