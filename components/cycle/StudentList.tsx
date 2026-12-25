@@ -86,8 +86,10 @@ function VisitRows({ visits, schools, locations, focusId, onEdit, onDelete }: { 
             </span>}
             {v.gross ? (
               <details className="group/gross max-w-full">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-full border bg-muted/40 px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-                  <VisitDuration visit={v} /><span>· Brutto</span><ChevronDown className="size-4 transition-transform group-open/gross:rotate-180" aria-hidden />
+                <summary className="flex min-h-11 cursor-pointer list-none items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <span className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-1 text-xs">
+                    <VisitDuration visit={v} compact /><span>· Brutto</span><ChevronDown className="size-3.5 transition-transform group-open/gross:rotate-180" aria-hidden />
+                  </span>
                 </summary>
                 <p className="mt-2 text-xs text-muted-foreground">{grossText(v.gross)}</p>
               </details>
