@@ -80,11 +80,18 @@ function VisitRows({ visits, schools, locations, focusId, onEdit, onDelete }: { 
               <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
               {format(parseISO(v.date), "EEE, dd.MM.yyyy", { locale: de })}
             </span>
-            <span className="hidden items-center gap-1.5 sm:flex">
+            {v.startTime && <span className="flex items-center gap-1.5 tabular-nums">
               <Clock className="size-4 text-muted-foreground" aria-hidden />
-              {v.startTime}–{v.endTime}
-            </span>
-            <VisitDuration visit={v} />
+              {v.startTime}<span className="hidden sm:inline">{v.endTime && `–${v.endTime}`}</span> Uhr
+            </span>}
+            {v.gross ? (
+              <details className="group/gross max-w-full">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-full border bg-muted/40 px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <VisitDuration visit={v} /><span>· Brutto</span><ChevronDown className="size-4 transition-transform group-open/gross:rotate-180" aria-hidden />
+                </summary>
+                <p className="mt-2 text-xs text-muted-foreground">{grossText(v.gross)}</p>
+              </details>
+            ) : <VisitDuration visit={v} />}
             <span className="flex items-center gap-1.5" title={fullAddress || undefined}>
               <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="sr-only">Abfahrt ab: </span>{label}
@@ -102,7 +109,6 @@ function VisitRows({ visits, schools, locations, focusId, onEdit, onDelete }: { 
             {isPlanned(v) && <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning">geplant</Badge>}
             {v.invoiceId && <InvoiceBadge invoiceId={v.invoiceId} paidAt={v.paidAt} />}
             {(!v.invoiceId || !locked) && <DeadlineBadge visit={v} />}
-            {v.gross && <p className="basis-full text-xs text-muted-foreground">{grossText(v.gross)}</p>}
           </div>
           <div className="flex items-center gap-1">
             <Button size="icon-sm" variant="ghost" disabled={locked} aria-label="Besuch bearbeiten" title={locked ? "Zum Bearbeiten die Abrechnung wieder öffnen" : "Bearbeiten"} onClick={() => onEdit(v)}><Pencil className="size-4" aria-hidden /></Button>
